@@ -1,0 +1,8 @@
+{
+    "name": "vscode-like-c",
+    "displayName": "Like-C",
+    "description": "A Plugin that compiling Like-C lightly on VSCode for Web",
+    "version": "1.0.0",
+    "license": "MIT"
+
+}
