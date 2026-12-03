@@ -26,8 +26,8 @@ interface WashApi {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const wash = vscode.extensions.getExtension<WashApi>("kmmz532.vscode-wash");
-  if (!wash) throw new Error("Like-C requires the Wash extension (kmmz532.vscode-wash).");
+  const wash = vscode.extensions.getExtension<WashApi>("kmmz1127.vscode-wash");
+  if (!wash) throw new Error("Like-C requires the Wash extension (kmmz1127.vscode-wash).");
 
   const asset = (name: string) => vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist/web", name));
   const compiler = createYoWaspCompiler(asset);
