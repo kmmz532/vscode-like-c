@@ -13,7 +13,7 @@
         "*"
     ],
     "scripts": {
-        "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap",
+        "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap && node scripts/build-runner.mjs",
         "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
         "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
         "typecheck": "tsc --noEmit",
@@ -27,5 +27,9 @@
     },
     "extensionDependencies": [
         "kmmz532.vscode-wash"
-    ]
+    ],
+    "dependencies": {
+        "@bjorn3/browser_wasi_shim": "0.4.2",
+        "@yowasp/clang": "22.0.0-git20695-13"
+    }
 }
