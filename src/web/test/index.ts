@@ -14,6 +14,7 @@ export async function run(): Promise<void> {
   const artifact = vscode.Uri.joinPath(folder.uri, outputName);
   const emptyName = name.replace(/\.c$/, "-empty.txt");
   const emptyFile = vscode.Uri.joinPath(folder.uri, emptyName);
+  const loopFile = vscode.Uri.joinPath(folder.uri, name.replace(/\.c$/, "-loop.c"));
   await vscode.workspace.fs.writeFile(file, new TextEncoder().encode([
     "#include <stdio.h>",
     "#if __STDC_VERSION__ != 201112L || !defined(__OPTIMIZE__)",
@@ -64,6 +65,9 @@ export async function run(): Promise<void> {
       "}",
     ].join("\n")));
     await vscode.workspace.fs.writeFile(emptyFile, new Uint8Array());
+    await vscode.workspace.fs.writeFile(loopFile, new TextEncoder().encode(
+      '#include <stdio.h>\nint main(void) { puts("Loop started"); fflush(stdout); for (;;) {} }'
+    ));
     const executed = new Promise<void>((resolve, reject) => {
       timeout = setTimeout(() => reject(new Error(`Like-C did not print the expected output: ${output}`)), 75_000);
       terminalListener = vscode.window.onDidOpenTerminal((candidate) => {
@@ -125,6 +129,9 @@ export async function run(): Promise<void> {
         throw new Error(`Debug information was not saved: ${outputFile.path}`);
       }
     }
+    await checkEditorStop(file, "Running ");
+    await checkEditorStop(loopFile, "Loop started");
+    await checkEditorStop(file, "First: ");
     await checkEditorRun(file, "Editor: 52");
     await checkEditorRun(cppFile, "C++: 53");
     if (!terminal) throw new Error("Wash terminal was not opened.");
@@ -156,7 +163,7 @@ export async function run(): Promise<void> {
     for (const [key, value] of previous) {
       await config.update(key, value, vscode.ConfigurationTarget.Global);
     }
-    for (const fixture of [file, artifact, cppFile, cppArtifact, emptyFile]) {
+    for (const fixture of [file, artifact, cppFile, cppArtifact, emptyFile, loopFile]) {
       try {
         await vscode.workspace.fs.delete(fixture);
       } catch (error) {
@@ -210,6 +217,48 @@ async function checkEditorRun(
     clearTimeout(timeout);
     terminalListener?.dispose();
     outputListener?.dispose();
+    terminal?.dispose();
+  }
+}
+
+async function checkEditorStop(file: vscode.Uri, when: string): Promise<void> {
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
+  let terminal: vscode.Terminal | undefined;
+  let opened: vscode.Disposable | undefined;
+  let listener: vscode.Disposable | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let output = "";
+  let stopping = false;
+  try {
+    const stopped = new Promise<void>((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error(`Editor stop timed out: ${output}`)), 75_000);
+      opened = vscode.window.onDidOpenTerminal((candidate) => {
+        if (candidate.name !== "Like-C") return;
+        if (terminal) {
+          candidate.dispose();
+          reject(new Error("Like-C opened a duplicate run."));
+          return;
+        }
+        terminal = candidate;
+        const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
+        listener = pty.onDidWrite((chunk) => {
+          output += chunk;
+          if (!stopping && output.includes(when)) {
+            stopping = true;
+            void vscode.commands.executeCommand("likec.runActiveFile")
+              .then(() => vscode.commands.executeCommand("likec.stopRun"))
+              .then(undefined, reject);
+          }
+          if (output.includes("Interrupted.")) resolve();
+          else if (output.includes("Exit code:")) reject(new Error(`Run finished instead of stopping: ${output}`));
+        });
+      });
+    });
+    await Promise.all([stopped, vscode.commands.executeCommand("likec.runActiveFile")]);
+  } finally {
+    clearTimeout(timeout);
+    opened?.dispose();
+    listener?.dispose();
     terminal?.dispose();
   }
 }

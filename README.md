@@ -37,6 +37,8 @@ Like-Cは起動時にWashの `registerCommand` APIで `likec` を登録する。
 
 エディターでワークスペース内のC/C++ファイルを開き、右上の ▶（**Like-C: Run C/C++ File**）を押して実行することもできる。ボタンは編集中の内容を使い、標準出力・診断・終了コードを「Like-C」ターミナルに表示する。引数や標準入力を渡す場合はWashの `likec` を使う。
 
+エディターから実行中は ▶ が ■（**Like-C: Stop C/C++ Run**）に切り替わる。停止後は▶で同じフォルダーの実行を再開できる。
+
 WASI向けの成果物を保存するには、Washで `likec build main.c -o main.wasm` を実行する。コンパイルに成功すると、ワークスペース内の指定先へ `.wasm` ファイルを書き出す。実行する場合は別途WASIランタイムを使う。指定先に同名ファイルがあれば上書きする。
 
 Washでは `likec main.cpp` でC++を実行し、`likec build main.cpp -o main.wasm` で成果物を保存できる。`.cpp`、`.cc`、`.cxx`、`.c++`、`.cp`、`.C` はC++として判定する。エディターから実行する場合は、VS Codeの言語モードでCかC++かを判定する。

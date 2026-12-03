@@ -2,9 +2,15 @@ import * as vscode from "vscode";
 import type { TerminalIO } from "./terminal-io";
 import type { Result } from "./worker";
 
-export function showRunTerminal(name: string, run: (signal: AbortSignal, io: TerminalIO) => Promise<Result>): void {
+export function showRunTerminal(
+  name: string,
+  run: (signal: AbortSignal, io: TerminalIO) => Promise<Result>,
+  controller = new AbortController(),
+): Promise<void> {
   const output = new vscode.EventEmitter<string>();
-  const controller = new AbortController();
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => { finish = resolve; });
+  let started = false;
   const write = (text: string) => { if (text) output.fire(text.replace(/\r?\n/g, "\r\n")); };
   let running = true;
   let line = "";
@@ -33,6 +39,8 @@ export function showRunTerminal(name: string, run: (signal: AbortSignal, io: Ter
     pty: {
       onDidWrite: output.event,
       async open() {
+        if (closed) return;
+        started = true;
         write(`Running ${name}\n`);
         try {
           const result = await run(controller.signal, io);
@@ -47,6 +55,7 @@ export function showRunTerminal(name: string, run: (signal: AbortSignal, io: Ter
         } finally {
           running = false;
           submit(null);
+          finish();
         }
       },
       handleInput(data: string) {
@@ -86,8 +95,10 @@ export function showRunTerminal(name: string, run: (signal: AbortSignal, io: Ter
         controller.abort();
         submit(null);
         output.dispose();
+        if (!started) finish();
       },
     },
   });
   terminal.show(false);
+  return finished;
 }

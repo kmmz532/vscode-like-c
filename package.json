@@ -39,14 +39,26 @@
                 "title": "Run C/C++ File",
                 "category": "Like-C",
                 "icon": "$(play)",
-                "enablement": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled"
+                "enablement": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled && !likec.editorRunActive"
+            },
+            {
+                "command": "likec.stopRun",
+                "title": "Stop C/C++ Run",
+                "category": "Like-C",
+                "icon": "$(debug-stop)",
+                "enablement": "likec.editorRunActive"
             }
         ],
         "menus": {
             "editor/title": [
                 {
                     "command": "likec.runActiveFile",
-                    "when": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled",
+                    "when": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled && !likec.editorRunActive",
+                    "group": "navigation"
+                },
+                {
+                    "command": "likec.stopRun",
+                    "when": "likec.editorRunActive",
                     "group": "navigation"
                 }
             ]

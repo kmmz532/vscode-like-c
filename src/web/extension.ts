@@ -59,19 +59,53 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   };
 
+  const editorRuns = new Map<string, AbortController>();
+  const activeFolder = () => {
+    const document = vscode.window.activeTextEditor?.document;
+    return document && vscode.workspace.getWorkspaceFolder(document.uri);
+  };
+  const updateRunContext = () => {
+    const key = activeFolder()?.uri.toString();
+    void vscode.commands.executeCommand("setContext", "likec.editorRunActive", key !== undefined && editorRuns.has(key));
+  };
+  context.subscriptions.push(
+    vscode.window.onDidChangeActiveTextEditor(updateRunContext),
+    vscode.commands.registerCommand("likec.stopRun", () => {
+      const key = activeFolder()?.uri.toString();
+      if (key !== undefined) editorRuns.get(key)?.abort();
+    }),
+    { dispose() { for (const controller of editorRuns.values()) controller.abort(); } },
+  );
+  updateRunContext();
+
   context.subscriptions.push(vscode.commands.registerCommand("likec.runActiveFile", () => {
     const document = vscode.window.activeTextEditor?.document;
-    if (!document || (document.languageId !== "c" && document.languageId !== "cpp") || document.isUntitled || !vscode.workspace.getWorkspaceFolder(document.uri)) {
+    const folder = activeFolder();
+    if (!document || (document.languageId !== "c" && document.languageId !== "cpp") || document.isUntitled || !folder) {
       void vscode.window.showWarningMessage("Open a C or C++ file in the workspace to run it with Like-C.");
       return;
     }
+    const key = folder.uri.toString();
+    if (editorRuns.has(key)) return;
     const name = document.uri.path.split("/").pop() ?? "main.c";
     const source: SourceFile = {
       contents: new TextEncoder().encode(document.getText()),
       language: document.languageId,
       options: compilerOptions(document.uri, document.languageId),
     };
-    showRunTerminal(name, (signal, io) => execute(source, [name], "", signal, io));
+    const controller = new AbortController();
+    editorRuns.set(key, controller);
+    updateRunContext();
+    const complete = () => {
+      editorRuns.delete(key);
+      updateRunContext();
+    };
+    try {
+      void showRunTerminal(name, (signal, io) => execute(source, [name], "", signal, io), controller).then(complete);
+    } catch (error) {
+      complete();
+      throw error;
+    }
   }));
 
   const api = await wash.activate();
