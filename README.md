@@ -57,3 +57,4 @@ Like-C側で `npm ci` を実行した後、`npm run web` で両方の拡張機�
 
 - [要件定義](docs/requirements.md)
 - [基本設計](docs/design.md)
+- [タスク一覧](TASK.md)
