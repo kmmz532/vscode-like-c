@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { createJustBashShell, type WashShell } from "../../wash/src";
 import { WashPty } from "./wash-pty";
+import { workspaceMounts } from "./workspace-fs";
 
 export function activate(context: vscode.ExtensionContext) {
   const ptys = new WeakSet<vscode.Pseudoterminal>();
@@ -24,7 +25,10 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 function createShell(): Promise<WashShell> {
+  const mounts = workspaceMounts();
   return createJustBashShell({
+    mounts,
+    cwd: Object.keys(mounts).length > 0 ? "/workspace" : undefined,
     commands: [
       {
         name: "likec",

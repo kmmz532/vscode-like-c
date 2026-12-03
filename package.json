@@ -29,7 +29,7 @@
     "scripts": {
         "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap --alias:node:zlib=./src/web/shims/zlib.ts",
         "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser --alias:node:zlib=./src/web/shims/zlib.ts",
-        "test:web": "npm run build && npm run build:test && vscode-test-web --headless --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test.js",
+        "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
         "typecheck": "tsc --noEmit",
         "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. ."
     },
