@@ -9,34 +9,23 @@
         "vscode": "^1.90.0"
     },
     "browser": "./dist/web/extension.js",
-    "activationEvents": [],
-    "contributes": {
-        "commands": [
-            {
-                "command": "likec.openWash",
-                "title": "Like-C: Open Wash Terminal"
-            }
-        ],
-        "terminal": {
-            "profiles": [
-                {
-                    "id": "likec.wash",
-                    "title": "Wash"
-                }
-            ]
-        }
-    },
+    "activationEvents": [
+        "*"
+    ],
     "scripts": {
-        "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap --alias:node:zlib=./src/web/shims/zlib.ts",
-        "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser --alias:node:zlib=./src/web/shims/zlib.ts",
-        "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
+        "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap",
+        "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
+        "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
         "typecheck": "tsc --noEmit",
-        "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. ."
+        "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash ."
     },
     "devDependencies": {
         "@types/vscode": "^1.90.0",
         "@vscode/test-web": "^0.0.81",
         "esbuild": "^0.28.2",
         "typescript": "^7.0.2"
-    }
+    },
+    "extensionDependencies": [
+        "kmmz532.vscode-wash"
+    ]
 }

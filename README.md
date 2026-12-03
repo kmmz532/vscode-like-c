@@ -31,34 +31,15 @@ Hello: 50
 
 ## ターミナルとシェル
 
-コンパイル専用の出力欄ではなく、ユーザーがコマンドを入力できるシェル環境を用意したい。
+#シェル本体は [wash](https://github.com/kmmz532/wash)、VS Codeとの接続は [vscode-wash](https://github.com/kmmz532/vscode-wash) が提供する。
+Like-Cは起動時にWashの `registerCommand` APIで `likec` を登録する。
+「Wash: Open Terminal」で新しいターミナルを開き、`likec` を入力する。現在は引数を表示する仮実装。
 
-### Wash（Web Unix-like Shell）
+### ローカル開発
 
-当面はこのリポジトリの `wash/` に配置し、将来的に独立したリポジトリへ分離する想定。
-
-Washはブラウザ内で動作する軽量なUNIX風シェルを目指す。Linux全体をWASM上で動かす方式は、処理負荷や実装規模が大きくなるため、現時点では採用しない。
-
-基本方針:
-
-- VS Codeに依存しないTypeScript製のシェルエンジンとして設計する。
-- シェルの構文解析・実行と標準コマンドには、TypeScript製のbashエミュレータ [just-bash](https://github.com/vercel-labs/just-bash) を利用する。
-- 仮想ファイルシステム、コマンド解析・実行、標準入出力を分離する。
-- `pwd`、`ls`、`cd`、`cat`、`echo` などの基本コマンドから始める。
-- 将来的に `mkdir`、`touch`、`cp`、`mv`、`rm`、パイプ、リダイレクトなどを検討する。
-- コマンド登録APIを設け、Like-C側から `gcc` などのコマンドを追加できる構成を目指す。
-- Like-CはWashを利用する側とし、CコンパイラはWashに登録されるコマンドのひとつとして扱う。
-
-詳細は [wash/README.md](wash/README.md) を参照。
-
-### VS Codeとの連携案
-
-- VS Codeの `Pseudoterminal` APIを利用し、標準ターミナルUIにWashの入出力を接続する。
-- `Task` / `CustomExecution` との連携を検討し、ビルドをVS Codeのタスクとして実行できるようにする。
-- コンパイルエラーは将来的にProblemsパネルへ連携する。
-- 標準入力（stdin）、標準出力（stdout）、標準エラー（stderr）、終了コードを扱えるようにする。
-
-これらは現時点の設計方針であり、実装・採用するAPIの詳細は今後検証する。
+??? `git submodule update --init` ? `vscode-wash/` ???????? `npm ci` ? `npm run build` ??????
+Like-C側で `npm ci` を実行した後、`npm run web` で両方の拡張機能を読み込める。
+`npm run test:web` はLike-Cの起動とWashターミナルの作成を確認する。
 
 ## 最初の目標
 
