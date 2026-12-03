@@ -22,8 +22,8 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
     );
     const wasm = output?.["main.wasm"];
     if (!(wasm instanceof Uint8Array)) throw new Error("Clang did not produce a WASM executable.");
-    const module = await WebAssembly.compile(Uint8Array.from(wasm));
-    self.postMessage({ module, diagnostics: diagnostics + decoder.decode() });
+    const executable = Uint8Array.from(wasm);
+    self.postMessage({ wasm: executable, diagnostics: diagnostics + decoder.decode() }, [executable.buffer]);
   } catch (error) {
     diagnostics += decoder.decode();
     if (error instanceof Exit) {

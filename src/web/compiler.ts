@@ -1,5 +1,5 @@
 export type Compilation =
-  | { module: WebAssembly.Module; diagnostics: string }
+  | { wasm: Uint8Array<ArrayBuffer>; diagnostics: string }
   | { exitCode: number; diagnostics: string };
 
 export interface Compiler {

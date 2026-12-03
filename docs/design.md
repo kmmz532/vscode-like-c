@@ -4,11 +4,13 @@
 
 ## 組み込みと実行経路
 
-`src/web/extension.ts` は `extensionDependencies` で宣言したvscode-washを有効化し、`registerCommand` で `likec` を登録する。ワークスペースに属する入力ソースを `workspace.fs` で読み、コマンド引数と標準入力を受け取る。
+`src/web/extension.ts` は `extensionDependencies` で宣言したvscode-washを有効化し、`registerCommand` で `likec` を登録する。ワークスペースに属する入力ソースを `workspace.fs` で読み、コマンド引数と標準入力を受け取る。エディターの `likec.runActiveFile` は開いているCファイルの編集中のテキストを取り、同じコンパイル・実行処理を呼び出す。結果は `src/web/run-terminal.ts` がLike-Cターミナルへ表示する。
 
-1. `Compiler` がソースをコンパイルし、`WebAssembly.Module` と診断、または失敗の終了コードと診断を返す。
+1. `Compiler` がソースをコンパイルし、WASMバイナリと診断、または失敗の終了コードと診断を返す。
 2. コンパイルが成功したら、モジュール・引数・標準入力を実行用Workerへ渡す。
-3. `src/web/runner.ts` がWASIで実行し、標準出力・標準エラー・終了コードをWashへ返す。
+3. `src/web/runner.ts` がWASMをインスタンス化してWASIで実行し、標準出力・標準エラー・終了コードをWashへ返す。
+
+`likec build` は同じ `Compiler` を使う。コンパイルが成功したら実行用Workerを起動せず、WASMバイナリを `workspace.fs` で指定先に保存する。
 
 ## コンパイラ交換とWorkerの寿命
 

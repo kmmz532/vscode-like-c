@@ -9,9 +9,12 @@ export async function run(): Promise<void> {
   if (!folder) throw new Error("The test needs a mounted workspace.");
   const name = `likec-test-${Date.now()}.c`;
   const file = vscode.Uri.joinPath(folder.uri, name);
+  const outputName = name.replace(/\.c$/, ".wasm");
+  const artifact = vscode.Uri.joinPath(folder.uri, outputName);
   await vscode.workspace.fs.writeFile(file, new TextEncoder().encode([
     "#include <stdio.h>",
     "int main(int argc, char **argv) {",
+    '  if (argc == 1) { puts("Editor: 52"); return 0; }',
     "  int value;",
     "  if (argc != 2 || scanf(\"%d\", &value) != 1) return 1;",
     '  printf("%s: %d\\n", argv[1], value);',
@@ -31,21 +34,25 @@ export async function run(): Promise<void> {
         terminal = candidate;
         terminalListener?.dispose();
         const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
-        const inputs = [50, 51];
+        const steps = [
+          { command: `echo 50 | likec ${name} Hello`, expected: "Hello: 50\r\n" },
+          { command: `echo 51 | likec ${name} Hello`, expected: "Hello: 51\r\n" },
+          { command: `likec build ${name} -o ${outputName}`, expected: `Wrote ${outputName}\r\n` },
+        ];
         let completed = 0;
         let running = false;
         outputListener = pty.onDidWrite((data) => {
           output += data;
-          if (running && data === `Hello: ${inputs[completed]}\r\n`) {
+          if (running && data === steps[completed].expected) {
             completed++;
             running = false;
-            if (completed === inputs.length) resolve();
+            if (completed === steps.length) resolve();
           } else if (data.endsWith("$ ")) {
             if (running) {
               reject(new Error(`Like-C execution failed: ${output}`));
-            } else if (completed < inputs.length) {
+            } else if (completed < steps.length) {
               running = true;
-              pty.handleInput?.(`echo ${inputs[completed]} | likec ${name} Hello`);
+              pty.handleInput?.(steps[completed].command);
               pty.handleInput?.("\r");
             }
           }
@@ -53,6 +60,12 @@ export async function run(): Promise<void> {
       });
     });
     await Promise.all([executed, vscode.commands.executeCommand("wash.openTerminal")]);
+    if (output.includes("Editor: 52")) throw new Error("Build executed the program.");
+    const wasm = await WebAssembly.compile(Uint8Array.from(await vscode.workspace.fs.readFile(artifact)));
+    if (!WebAssembly.Module.exports(wasm).some((item) => item.name === "_start")) {
+      throw new Error("Build did not save a WASI executable.");
+    }
+    await checkEditorRun(file);
     console.log("LIKE_C_WEB_OK");
   } finally {
     clearTimeout(timeout);
@@ -60,5 +73,42 @@ export async function run(): Promise<void> {
     outputListener?.dispose();
     terminal?.dispose();
     await vscode.workspace.fs.delete(file);
+    try {
+      await vscode.workspace.fs.delete(artifact);
+    } catch (error) {
+      if (!(error instanceof vscode.FileSystemError) || error.code !== "FileNotFound") throw error;
+    }
+  }
+}
+
+async function checkEditorRun(file: vscode.Uri): Promise<void> {
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
+  let terminal: vscode.Terminal | undefined;
+  let terminalListener: vscode.Disposable | undefined;
+  let outputListener: vscode.Disposable | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let output = "";
+  try {
+    const executed = new Promise<void>((resolve, reject) => {
+      timeout = setTimeout(() => reject(new Error(`Editor run timed out: ${output}`)), 75_000);
+      terminalListener = vscode.window.onDidOpenTerminal((candidate) => {
+        if (candidate.name !== "Like-C") return;
+        terminal = candidate;
+        terminalListener?.dispose();
+        const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
+        outputListener = pty.onDidWrite((data) => {
+          output += data;
+          if (!data.includes("Exit code:")) return;
+          if (output.includes("Editor: 52\r\n") && data.includes("Exit code: 0")) resolve();
+          else reject(new Error(`Editor run failed: ${output}`));
+        });
+      });
+    });
+    await Promise.all([executed, vscode.commands.executeCommand("likec.runActiveFile")]);
+  } finally {
+    clearTimeout(timeout);
+    terminalListener?.dispose();
+    outputListener?.dispose();
+    terminal?.dispose();
   }
 }

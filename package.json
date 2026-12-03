@@ -31,5 +31,25 @@
     "dependencies": {
         "@bjorn3/browser_wasi_shim": "0.4.2",
         "@yowasp/clang": "22.0.0-git20695-13"
+    },
+    "contributes": {
+        "commands": [
+            {
+                "command": "likec.runActiveFile",
+                "title": "Run C File",
+                "category": "Like-C",
+                "icon": "$(play)",
+                "enablement": "editorLangId == c && resourceScheme != untitled"
+            }
+        ],
+        "menus": {
+            "editor/title": [
+                {
+                    "command": "likec.runActiveFile",
+                    "when": "editorLangId == c && resourceScheme != untitled",
+                    "group": "navigation"
+                }
+            ]
+        }
     }
 }
