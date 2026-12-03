@@ -37,7 +37,7 @@ Like-Cは起動時にWashの `registerCommand` APIで `likec` を登録する。
 
 ### ローカル開発
 
-??? `git submodule update --init` ? `vscode-wash/` ???????? `npm ci` ? `npm run build` ??????
+初回は `git submodule update --init` で `vscode-wash/` を取得し、そのディレクトリで `npm ci` と `npm run build` を実行する。
 Like-C側で `npm ci` を実行した後、`npm run web` で両方の拡張機能を読み込める。
 `npm run test:web` はLike-Cの起動とWashターミナルの作成を確認する。
 
