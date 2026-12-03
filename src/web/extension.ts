@@ -1,11 +1,13 @@
 import * as vscode from "vscode";
 import type { SourceFile, SourceLanguage } from "./compiler";
 import { compilerOptions } from "./settings";
+import { runInteractive, type TerminalIO } from "./terminal-io";
 import { showRunTerminal } from "./run-terminal";
 import { createYoWaspCompiler } from "./yowasp";
 import { createWorker, request, type Result } from "./worker";
 
 const runUsage = "Usage: likec <source.c|source.cpp> [program arguments...]\n";
+const interactiveUsage = "Usage: likec --interactive <source.c|source.cpp> [program arguments...]\n";
 const buildUsage = "Usage: likec build <source.c|source.cpp> -o <output.wasm>\n";
 
 interface CommandContext {
@@ -28,7 +30,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const asset = (name: string) => vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist/web", name));
   const compiler = createYoWaspCompiler(asset);
   context.subscriptions.push(compiler);
-  const execute = async (source: SourceFile, argv: string[], stdin: string, signal?: AbortSignal): Promise<Result> => {
+  const execute = async (source: SourceFile, argv: string[], stdin: string, signal?: AbortSignal, io?: TerminalIO): Promise<Result> => {
     try {
       const compiled = await compiler.compile(source, signal);
       if ("exitCode" in compiled) {
@@ -38,7 +40,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       signal?.throwIfAborted();
       const worker = createWorker(script);
       try {
-        const result = await request<Result>(worker.worker, { wasm: compiled.wasm, argv, stdin }, signal);
+        const input = { wasm: compiled.wasm, argv, stdin };
+        const result = io && signal
+          ? await runInteractive(worker.worker, input, io, signal)
+          : await request<Result>(worker.worker, input, signal);
         return { ...result, stderr: compiled.diagnostics + result.stderr };
       } finally {
         worker.dispose();
@@ -60,7 +65,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       language: document.languageId,
       options: compilerOptions(document.uri, document.languageId),
     };
-    showRunTerminal(name, (signal) => execute(source, [name], "", signal));
+    showRunTerminal(name, (signal, io) => execute(source, [name], "", signal, io));
   }));
 
   const api = await wash.activate();
@@ -68,9 +73,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     name: "likec",
     async run([file, ...args], { cwd, stdin, signal }) {
       if (!file || file === "--help") {
-        return { stdout: runUsage + buildUsage, stderr: "", exitCode: file ? 0 : 2 };
+        return { stdout: runUsage + interactiveUsage + buildUsage, stderr: "", exitCode: file ? 0 : 2 };
       }
       try {
+        if (file === "--interactive") {
+          const [input, ...programArgs] = args;
+          if (!input || input === "--help") {
+            return { stdout: interactiveUsage, stderr: "", exitCode: input ? 0 : 2 };
+          }
+          const source = await readSource(workspaceUri(cwd, input), languageForPath(input));
+          showRunTerminal(input, (runSignal, io) => execute(source, [input, ...programArgs], "", runSignal, io));
+          return { stdout: "", stderr: "", exitCode: 0 };
+        }
         if (file === "build") {
           const [input, option, output] = args;
           if (args.length === 1 && input === "--help") {

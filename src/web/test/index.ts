@@ -18,7 +18,15 @@ export async function run(): Promise<void> {
     '#error "The C standard and optimization settings were not applied."',
     "#endif",
     "int main(int argc, char **argv) {",
-    '  if (argc == 1) { puts("Editor: 52"); return 0; }',
+    "  if (argc == 1) {",
+    '    int first, second;',
+    '    printf("First: "); fflush(stdout);',
+    '    if (scanf("%d", &first) != 1) return 2;',
+    '    printf("Second: "); fflush(stdout);',
+    '    if (scanf("%d", &second) != 1) return 3;',
+    '    printf("Editor: %d\\n", first + second);',
+    '    return scanf("%d", &first) == EOF ? 0 : 4;',
+    "  }",
     "  int value;",
     "  if (argc != 2 || scanf(\"%d\", &value) != 1) return 1;",
     '  printf("%s: %d\\n", argv[1], value);',
@@ -145,8 +153,16 @@ async function checkEditorRun(file: vscode.Uri, expected: string): Promise<void>
         terminal = candidate;
         terminalListener?.dispose();
         const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
+        let inputStep = 0;
         outputListener = pty.onDidWrite((data) => {
           output += data;
+          if (expected === "Editor: 52") {
+            const inputs = ["First: ", "Second: ", "Editor: 52\r\n"];
+            const values = ["20\r", "32\r", "\x04"];
+            if (inputStep < inputs.length && output.includes(inputs[inputStep])) {
+              pty.handleInput?.(values[inputStep++]);
+            }
+          }
           if (!data.includes("Exit code:")) return;
           if (output.includes(expected + "\r\n") && data.includes("Exit code: 0")) resolve();
           else reject(new Error(`Editor run failed: ${output}`));
