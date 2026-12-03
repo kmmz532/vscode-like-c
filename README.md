@@ -51,7 +51,7 @@ YoWASPのClang/LLDでコンパイルし、WASIランタイムで実行する。�
 
 エディターの ▶、またはWashの `likec --interactive main.c` で「Like-C」ターミナルを開く。`scanf` や `std::cin` で入力を待つプログラムには、このターミナルで値を入力してEnterを押す。Ctrl+Dで入力を終了し、Ctrl+Cで実行を中断できる。対話入力にはWebAssembly JSPIに対応するブラウザが必要。
 
-通常の `likec main.c` には、これまでどおりパイプやリダイレクトで標準入力を渡せる。
+端末入出力に対応したvscode-washでは、`likec main.c` のように単独で実行すると、同じWashターミナルで入力できる。パイプやリダイレクトを指定した場合は、指定した入力元を使う。古いvscode-washでは、▶または `likec --interactive` で専用ターミナルを開く。
 
 ### コンパイル設定
 
