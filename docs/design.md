@@ -1,0 +1,23 @@
+# Like-C 基本設計
+
+[要件定義](requirements.md)
+
+## 組み込みと実行経路
+
+`src/web/extension.ts` は `extensionDependencies` で宣言したvscode-washを有効化し、`registerCommand` で `likec` を登録する。ワークスペースに属する入力ソースを `workspace.fs` で読み、コマンド引数と標準入力を受け取る。
+
+1. `Compiler` がソースをコンパイルし、`WebAssembly.Module` と診断、または失敗の終了コードと診断を返す。
+2. コンパイルが成功したら、モジュール・引数・標準入力を実行用Workerへ渡す。
+3. `src/web/runner.ts` がWASIで実行し、標準出力・標準エラー・終了コードをWashへ返す。
+
+## コンパイラ交換とWorkerの寿命
+
+`src/web/compiler.ts` にコンパイラ契約を置く。YoWASP固有の実装は `src/web/yowasp.ts`、`yowasp-worker.ts`、`yowasp-assets.ts` が担当する。browserccなどに切り替える場合は、同じ契約を実装し、拡張の起動時に選ぶ実装と `scripts/build-runner.mjs` の資材を変更する。Washへの登録とWASI実行処理は共通とする。
+
+コンパイラ用Workerは最初のコンパイルで起動し、複数依頼を順に処理して再利用する。実行用Workerはコマンドごとに起動・破棄する。中断シグナルを受けたときは対象Workerの待機を打ち切る。実行中断と次回コンパイルの結合検証には、シグナルを転送するWashを参照したvscode-washが必要。
+
+## ビルドと検証
+
+`npm run build` は拡張本体とWorkerをビルドし、YoWASPの資材を `dist/web/` に配置する。ツールチェーンは拡張起動時に読み込まず、初回コンパイルで読み込む。開発時はGitサブモジュールのvscode-washをビルドして一緒に読み込む。
+
+`npm run typecheck` と `npm run test:web` を実行する。WebテストではWashターミナルから同じCプログラムを連続して実行し、引数と入力に応じた結果を確認する。
