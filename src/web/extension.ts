@@ -13,6 +13,7 @@ const buildUsage = "Usage: likec build <source.c|source.cpp> -o <output.wasm>\n"
 interface CommandContext {
   cwd: string;
   stdin: string;
+  terminal?: TerminalIO;
   signal?: AbortSignal;
 }
 
@@ -71,7 +72,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const api = await wash.activate();
   context.subscriptions.push(api.registerCommand({
     name: "likec",
-    async run([file, ...args], { cwd, stdin, signal }) {
+    async run([file, ...args], { cwd, stdin, signal, terminal }) {
       if (!file || file === "--help") {
         return { stdout: runUsage + interactiveUsage + buildUsage, stderr: "", exitCode: file ? 0 : 2 };
       }
@@ -108,7 +109,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           return { stdout: `Wrote ${output}\n`, stderr: compiled.diagnostics, exitCode: 0 };
         }
         const source = await readSource(workspaceUri(cwd, file), languageForPath(file));
-        return await execute(source, [file, ...args], stdin, signal);
+        return await execute(source, [file, ...args], stdin, signal, terminal);
       } catch (error) {
         return failure(error);
       }
