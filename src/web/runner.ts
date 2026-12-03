@@ -61,6 +61,9 @@ self.onmessage = async ({ data }: MessageEvent<RunRequest>) => {
     }
     const { instance } = await WebAssembly.instantiate(wasm, { wasi_snapshot_preview1: imports });
     const exports = (instance as Parameters<WASI["start"]>[0]).exports;
+    if (!(exports.memory instanceof WebAssembly.Memory) || typeof exports._start !== "function") {
+      throw new Error("Expected a WASI executable exporting memory and _start.");
+    }
     if (interactive && jspi.promising) {
       wasi.inst = { exports };
       await jspi.promising(exports._start)();

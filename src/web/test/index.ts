@@ -12,6 +12,8 @@ export async function run(): Promise<void> {
   const file = vscode.Uri.joinPath(folder.uri, name);
   const outputName = name.replace(/\.c$/, ".wasm");
   const artifact = vscode.Uri.joinPath(folder.uri, outputName);
+  const emptyName = name.replace(/\.c$/, "-empty.txt");
+  const emptyFile = vscode.Uri.joinPath(folder.uri, emptyName);
   await vscode.workspace.fs.writeFile(file, new TextEncoder().encode([
     "#include <stdio.h>",
     "#if __STDC_VERSION__ != 201112L || !defined(__OPTIMIZE__)",
@@ -55,9 +57,13 @@ export async function run(): Promise<void> {
       '#error "The C++ standard and optimization settings were not applied."',
       "#endif",
       "int main() {",
-      '  std::cout << "C++: " << 53 << std::endl;',
+      "  int value;",
+      '  std::cout << "Number: ";',
+      "  if (!(std::cin >> value)) return 1;",
+      '  std::cout << "C++: " << value << std::endl;',
       "}",
     ].join("\n")));
+    await vscode.workspace.fs.writeFile(emptyFile, new Uint8Array());
     const executed = new Promise<void>((resolve, reject) => {
       timeout = setTimeout(() => reject(new Error(`Like-C did not print the expected output: ${output}`)), 75_000);
       terminalListener = vscode.window.onDidOpenTerminal((candidate) => {
@@ -65,35 +71,51 @@ export async function run(): Promise<void> {
         terminal = candidate;
         terminalListener?.dispose();
         const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
-        const steps = [
+        const steps: Array<{ command: string; expected: string; input?: Array<[string, string]> }> = [
           { command: `echo 50 | likec ${name} Hello`, expected: "Hello: 50\r\n" },
           { command: `echo 51 | likec ${name} Hello`, expected: "Hello: 51\r\n" },
           { command: `likec build ${name} -o ${outputName}`, expected: `Wrote ${outputName}\r\n` },
-          { command: `likec ${cppName}`, expected: "C++: 53\r\n" },
+          { command: `echo 54 | likec run ${outputName} Saved`, expected: "Saved: 54\r\n" },
+          { command: `likec run ${outputName}`, expected: "Editor: 52\r\n", input: [["First: ", "20\r"], ["Second: ", "32\r"], ["Editor: 52\r\n", "\x04"]] },
+          { command: `printf '' | likec run ${outputName} Saved; echo EXIT:$?`, expected: "\r\nEXIT:1\r\n" },
+          { command: `likec ${cppName}`, expected: "C++: 53\r\n", input: [["Number: ", "53\r"]] },
           { command: `likec build ${cppName} -o ${cppOutputName}`, expected: `Wrote ${cppOutputName}\r\n` },
+          { command: `likec ${name}`, expected: "Editor: 52\r\n", input: [["First: ", "20\r"], ["Second: ", "32\r"], ["Editor: 52\r\n", "\x04"]] },
+          { command: `printf '' | likec ${name} Hello; echo EOF:$?`, expected: "\r\nEOF:1\r\n" },
+          { command: `likec ${name} Hello < ${emptyName}; echo EOF:$?`, expected: "\r\nEOF:1\r\n" },
+          { command: `likec ${name}`, expected: "execution aborted", input: [["First: ", "\x03"]] },
+          { command: "echo shell-ready", expected: "\r\nshell-ready\r\n" },
         ];
-        let completed = 0;
-        let running = false;
+        let step = -1;
+        let sent = 0;
+        let received = "";
         outputListener = pty.onDidWrite((data) => {
           output += data;
-          if (running && data === steps[completed].expected) {
-            completed++;
-            running = false;
-            if (completed === steps.length) resolve();
-          } else if (data.endsWith("$ ")) {
-            if (running) {
-              reject(new Error(`Like-C execution failed: ${output}`));
-            } else if (completed < steps.length) {
-              running = true;
-              pty.handleInput?.(steps[completed].command);
-              pty.handleInput?.("\r");
-            }
+          received += data;
+          const input = steps[step]?.input?.[sent];
+          if (input && received.includes(input[0])) {
+            sent++;
+            pty.handleInput?.(input[1]);
           }
+          if (!data.endsWith("$ ")) return;
+          if (step >= 0 && !received.includes(steps[step].expected)) {
+            reject(new Error(`Like-C execution failed: ${output}`));
+            return;
+          }
+          step++;
+          if (step === steps.length) {
+            resolve();
+            return;
+          }
+          received = "";
+          sent = 0;
+          pty.handleInput?.(steps[step].command);
+          pty.handleInput?.("\r");
         });
       });
     });
     await Promise.all([executed, vscode.commands.executeCommand("wash.openTerminal")]);
-    if (output.includes("Editor: 52")) throw new Error("Build executed the program.");
+    if (output.split("Editor: 52").length !== 3) throw new Error("Build executed the program or saved WASM output was incorrect.");
     for (const outputFile of [artifact, cppArtifact]) {
       const wasm = await WebAssembly.compile(Uint8Array.from(await vscode.workspace.fs.readFile(outputFile)));
       if (!WebAssembly.Module.exports(wasm).some((item) => item.name === "_start")) {
@@ -134,7 +156,7 @@ export async function run(): Promise<void> {
     for (const [key, value] of previous) {
       await config.update(key, value, vscode.ConfigurationTarget.Global);
     }
-    for (const fixture of [file, artifact, cppFile, cppArtifact]) {
+    for (const fixture of [file, artifact, cppFile, cppArtifact, emptyFile]) {
       try {
         await vscode.workspace.fs.delete(fixture);
       } catch (error) {
@@ -172,6 +194,10 @@ async function checkEditorRun(
             if (inputStep < inputs.length && output.includes(inputs[inputStep])) {
               pty.handleInput?.(values[inputStep++]);
             }
+          }
+          if (expected === "C++: 53" && inputStep === 0 && output.includes("Number: ")) {
+            inputStep++;
+            pty.handleInput?.("53\r");
           }
           if (!data.includes("Exit code:")) return;
           if (output.includes(expected + "\r\n") && data.includes("Exit code: 0")) resolve();
