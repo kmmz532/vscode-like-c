@@ -105,6 +105,12 @@ export async function run(): Promise<void> {
     }
     await checkEditorRun(file, "Editor: 52");
     await checkEditorRun(cppFile, "C++: 53");
+    if (!terminal) throw new Error("Wash terminal was not opened.");
+    const washPty = (terminal.creationOptions as vscode.ExtensionTerminalOptions).pty;
+    await checkEditorRun(file, "Editor: 52", () => {
+      washPty.handleInput?.(`likec --interactive ${name}`);
+      washPty.handleInput?.("\r");
+    });
     const legacyCompiler = createYoWaspCompiler((name) =>
       vscode.workspace.fs.readFile(vscode.Uri.joinPath(likeC.extensionUri, "dist/web", name))
     );
@@ -138,7 +144,11 @@ export async function run(): Promise<void> {
   }
 }
 
-async function checkEditorRun(file: vscode.Uri, expected: string): Promise<void> {
+async function checkEditorRun(
+  file: vscode.Uri,
+  expected: string,
+  launch = (): Thenable<unknown> | void => vscode.commands.executeCommand("likec.runActiveFile"),
+): Promise<void> {
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
   let terminal: vscode.Terminal | undefined;
   let terminalListener: vscode.Disposable | undefined;
@@ -169,7 +179,7 @@ async function checkEditorRun(file: vscode.Uri, expected: string): Promise<void>
         });
       });
     });
-    await Promise.all([executed, vscode.commands.executeCommand("likec.runActiveFile")]);
+    await Promise.all([executed, launch()]);
   } finally {
     clearTimeout(timeout);
     terminalListener?.dispose();
