@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { createYoWaspCompiler } from "../yowasp";
 
 export async function run(): Promise<void> {
   const likeC = vscode.extensions.all.find((extension) => extension.packageJSON.name === "vscode-like-c");
@@ -96,6 +97,20 @@ export async function run(): Promise<void> {
     }
     await checkEditorRun(file, "Editor: 52");
     await checkEditorRun(cppFile, "C++: 53");
+    const legacyCompiler = createYoWaspCompiler((name) =>
+      vscode.workspace.fs.readFile(vscode.Uri.joinPath(likeC.extensionUri, "dist/web", name))
+    );
+    try {
+      const legacy = await legacyCompiler.compile({
+        contents: new TextEncoder().encode("#if __STDC_VERSION__ != 201710L\n#error Expected default GNU17\n#endif\nint main(void) { return 0; }"),
+        language: "c",
+      });
+      if ("exitCode" in legacy || !WebAssembly.validate(legacy.wasm)) {
+        throw new Error(`Compiler request without options failed: ${legacy.diagnostics}`);
+      }
+    } finally {
+      legacyCompiler.dispose();
+    }
     console.log("LIKE_C_WEB_OK");
   } finally {
     clearTimeout(timeout);

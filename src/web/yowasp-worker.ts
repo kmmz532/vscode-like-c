@@ -1,6 +1,6 @@
 import { loadResources } from "./yowasp-assets";
 import { commands, Exit } from "@yowasp/clang";
-import type { SourceFile } from "./compiler";
+import { defaultCompilerOptions, type SourceFile } from "./compiler";
 
 interface CompileRequest {
   source: SourceFile;
@@ -15,7 +15,7 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
     const cpp = data.source.language === "cpp";
     const input = cpp ? "main.cpp" : "main.c";
     const compile = cpp ? commands["clang++"] : commands.clang;
-    const { standard, optimization, warnings, warningsAsErrors, debugInfo } = data.source.options;
+    const { standard, optimization, warnings, warningsAsErrors, debugInfo } = data.source.options ?? defaultCompilerOptions(data.source.language);
     const flags = [`-std=${standard}`, `-O${optimization}`];
     if (warnings === "all" || warnings === "extra" || warnings === "pedantic") flags.push("-Wall");
     if (warnings === "extra" || warnings === "pedantic") flags.push("-Wextra");

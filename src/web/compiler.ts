@@ -8,10 +8,20 @@ export interface CompilerOptions {
   debugInfo: boolean;
 }
 
+export function defaultCompilerOptions(language: SourceLanguage): CompilerOptions {
+  return {
+    standard: language === "cpp" ? "gnu++23" : "gnu17",
+    optimization: "0",
+    warnings: "default",
+    warningsAsErrors: false,
+    debugInfo: false,
+  };
+}
+
 export interface SourceFile {
   contents: Uint8Array;
   language: SourceLanguage;
-  options: CompilerOptions;
+  options?: CompilerOptions;
 }
 
 export type Compilation =
