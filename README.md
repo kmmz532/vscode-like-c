@@ -41,11 +41,17 @@ WASI向けの成果物を保存するには、Washで `likec build main.c -o mai
 
 Washでは `likec main.cpp` でC++を実行し、`likec build main.cpp -o main.wasm` で成果物を保存できる。`.cpp`、`.cc`、`.cxx`、`.c++`、`.cp`、`.C` はC++として判定する。エディターから実行する場合は、VS Codeの言語モードでCかC++かを判定する。
 
-YoWASPのClang/LLDでコンパイルし、WASIランタイムで実行する。コンパイラ用Workerは再利用し、実行用Workerはコマンドごとに起動する。ツールチェーン（展開後約104 MB）はビルド時に `dist/web/` にコピーし、最初のコンパイル時に読み込む。現在の対象はCまたはC++のソース1ファイルで、実行中の対話入力には未対応。
+YoWASPのClang/LLDでコンパイルし、WASIランタイムで実行する。コンパイラ用Workerは再利用し、実行用Workerはコマンドごとに起動する。ツールチェーン（展開後約104 MB）はビルド時に `dist/web/` にコピーし、最初のコンパイル時に読み込む。現在の対象はCまたはC++のソース1ファイル。
 
 コンパイラを変更する場合は `src/web/compiler.ts` の `Compiler` インターフェースを実装し、`src/web/extension.ts` で使用する実装と `scripts/build-runner.mjs` のコンパイラ用ビルドを変更する。Washコマンドの入出力とWASIランナーは共通で使う。
 
 現在のWASIツールチェーンではC++例外処理を無効にしているため、`throw` や `try` / `catch` を使うコードは対象外です。
+
+### 対話入力
+
+エディターの ▶、またはWashの `likec --interactive main.c` で「Like-C」ターミナルを開く。`scanf` や `std::cin` で入力を待つプログラムには、このターミナルで値を入力してEnterを押す。Ctrl+Dで入力を終了し、Ctrl+Cで実行を中断できる。対話入力にはWebAssembly JSPIに対応するブラウザが必要。
+
+通常の `likec main.c` には、これまでどおりパイプやリダイレクトで標準入力を渡せる。
 
 ### コンパイル設定
 
