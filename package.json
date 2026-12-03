@@ -50,6 +50,101 @@
                     "group": "navigation"
                 }
             ]
+        },
+        "configuration": {
+            "title": "Like-C",
+            "properties": {
+                "likec.cStandard": {
+                    "type": "string",
+                    "enum": [
+                        "c89",
+                        "gnu89",
+                        "c99",
+                        "gnu99",
+                        "c11",
+                        "gnu11",
+                        "c17",
+                        "gnu17",
+                        "c23",
+                        "gnu23"
+                    ],
+                    "default": "gnu17",
+                    "description": "Language standard for C source files.",
+                    "scope": "resource"
+                },
+                "likec.cppStandard": {
+                    "type": "string",
+                    "enum": [
+                        "c++98",
+                        "gnu++98",
+                        "c++11",
+                        "gnu++11",
+                        "c++14",
+                        "gnu++14",
+                        "c++17",
+                        "gnu++17",
+                        "c++20",
+                        "gnu++20",
+                        "c++23",
+                        "gnu++23"
+                    ],
+                    "default": "gnu++23",
+                    "description": "Language standard for C++ source files.",
+                    "scope": "resource"
+                },
+                "likec.optimization": {
+                    "type": "string",
+                    "enum": [
+                        "0",
+                        "1",
+                        "2",
+                        "3",
+                        "s",
+                        "z"
+                    ],
+                    "enumDescriptions": [
+                        "Disable optimization.",
+                        "Optimize with modest compile time.",
+                        "Enable most performance optimizations.",
+                        "Enable more aggressive performance optimizations.",
+                        "Optimize for size.",
+                        "Optimize more aggressively for size."
+                    ],
+                    "default": "0",
+                    "description": "Optimization level passed to Clang.",
+                    "scope": "resource"
+                },
+                "likec.warnings": {
+                    "type": "string",
+                    "enum": [
+                        "default",
+                        "all",
+                        "extra",
+                        "pedantic"
+                    ],
+                    "enumDescriptions": [
+                        "Use Clang's default warnings.",
+                        "Enable -Wall.",
+                        "Enable -Wall and -Wextra.",
+                        "Enable -Wall, -Wextra, and -Wpedantic."
+                    ],
+                    "default": "default",
+                    "description": "Sets the compiler warning level.",
+                    "scope": "resource"
+                },
+                "likec.warningsAsErrors": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Treat compiler warnings as errors.",
+                    "scope": "resource"
+                },
+                "likec.debugInfo": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Generate debug information in the WASM executable.",
+                    "scope": "resource"
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { SourceFile, SourceLanguage } from "./compiler";
+import { compilerOptions } from "./settings";
 import { showRunTerminal } from "./run-terminal";
 import { createYoWaspCompiler } from "./yowasp";
 import { createWorker, request, type Result } from "./worker";
@@ -54,7 +55,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return;
     }
     const name = document.uri.path.split("/").pop() ?? "main.c";
-    const source: SourceFile = { contents: new TextEncoder().encode(document.getText()), language: document.languageId };
+    const source: SourceFile = {
+      contents: new TextEncoder().encode(document.getText()),
+      language: document.languageId,
+      options: compilerOptions(document.uri, document.languageId),
+    };
     showRunTerminal(name, (signal) => execute(source, [name], "", signal));
   }));
 
@@ -80,8 +85,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           const inputUri = workspaceUri(cwd, input);
           const outputUri = workspaceUri(cwd, output);
           if (inputUri.toString() === outputUri.toString()) throw new Error("Use a different output file.");
-          const source = await vscode.workspace.fs.readFile(inputUri);
-          const compiled = await compiler.compile({ contents: source, language: languageForPath(input) }, signal);
+          const compiled = await compiler.compile(await readSource(inputUri, languageForPath(input)), signal);
           if ("exitCode" in compiled) {
             return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
           }
@@ -89,13 +93,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           await vscode.workspace.fs.writeFile(outputUri, compiled.wasm);
           return { stdout: `Wrote ${output}\n`, stderr: compiled.diagnostics, exitCode: 0 };
         }
-        const source = await vscode.workspace.fs.readFile(workspaceUri(cwd, file));
-        return await execute({ contents: source, language: languageForPath(file) }, [file, ...args], stdin, signal);
+        const source = await readSource(workspaceUri(cwd, file), languageForPath(file));
+        return await execute(source, [file, ...args], stdin, signal);
       } catch (error) {
         return failure(error);
       }
     },
   }));
+}
+
+async function readSource(uri: vscode.Uri, language: SourceLanguage): Promise<SourceFile> {
+  return { contents: await vscode.workspace.fs.readFile(uri), language, options: compilerOptions(uri, language) };
 }
 
 function languageForPath(file: string): SourceLanguage {

@@ -15,9 +15,16 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
     const cpp = data.source.language === "cpp";
     const input = cpp ? "main.cpp" : "main.c";
     const compile = cpp ? commands["clang++"] : commands.clang;
-    const standard = cpp ? "-std=gnu++23" : "-std=gnu17";
+    const { standard, optimization, warnings, warningsAsErrors, debugInfo } = data.source.options;
+    const flags = [`-std=${standard}`, `-O${optimization}`];
+    if (warnings === "all" || warnings === "extra" || warnings === "pedantic") flags.push("-Wall");
+    if (warnings === "extra" || warnings === "pedantic") flags.push("-Wextra");
+    if (warnings === "pedantic") flags.push("-Wpedantic");
+    if (warningsAsErrors) flags.push("-Werror");
+    if (cpp) flags.push("-fno-exceptions");
+    if (debugInfo) flags.push("-g");
     const output = await compile(
-      [input, standard, "-o", "main.wasm"],
+      [input, ...flags, "-o", "main.wasm"],
       { [input]: data.source.contents },
       {
         stdout: null,

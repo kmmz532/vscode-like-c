@@ -14,7 +14,7 @@
 
 ## コンパイラ交換とWorkerの寿命
 
-`src/web/compiler.ts` にコンパイラ契約を置く。Washではファイル名の拡張子、エディターでは言語モードから対象言語を決める。YoWASPはCに `clang`、C++に `clang++` を用いる。YoWASP固有の実装は `src/web/yowasp.ts`、`yowasp-worker.ts`、`yowasp-assets.ts` が担当する。browserccなどに切り替える場合は、同じ契約を実装し、拡張の起動時に選ぶ実装と `scripts/build-runner.mjs` の資材を変更する。Washへの登録とWASI実行処理は共通とする。
+`src/web/compiler.ts` にコンパイラ契約を置く。Washではファイル名の拡張子、エディターでは言語モードから対象言語を決める。ソースのURIでVS Codeの設定を解決し、対象言語と一緒に規格、最適化、警告、デバッグ情報の指定をコンパイラへ渡す。YoWASPはCに `clang`、C++に `clang++` を用いる。YoWASP固有の実装は `src/web/yowasp.ts`、`yowasp-worker.ts`、`yowasp-assets.ts` が担当する。browserccなどに切り替える場合は、同じ契約を実装し、拡張の起動時に選ぶ実装と `scripts/build-runner.mjs` の資材を変更する。Washへの登録とWASI実行処理は共通とする。
 
 コンパイラ用Workerは最初のコンパイルで起動し、複数依頼を順に処理して再利用する。実行用Workerはコマンドごとに起動・破棄する。中断シグナルを受けたときは対象Workerの待機を打ち切る。実行中断と次回コンパイルの結合検証には、シグナルを転送するWashを参照したvscode-washが必要。
 

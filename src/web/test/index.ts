@@ -13,6 +13,9 @@ export async function run(): Promise<void> {
   const artifact = vscode.Uri.joinPath(folder.uri, outputName);
   await vscode.workspace.fs.writeFile(file, new TextEncoder().encode([
     "#include <stdio.h>",
+    "#if __STDC_VERSION__ != 201112L || !defined(__OPTIMIZE__)",
+    '#error "The C standard and optimization settings were not applied."',
+    "#endif",
     "int main(int argc, char **argv) {",
     '  if (argc == 1) { puts("Editor: 52"); return 0; }',
     "  int value;",
@@ -30,9 +33,18 @@ export async function run(): Promise<void> {
   let outputListener: vscode.Disposable | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let output = "";
+  const config = vscode.workspace.getConfiguration("likec", file);
+  const settings = { cStandard: "c11", cppStandard: "c++20", optimization: "1", warnings: "extra", warningsAsErrors: true, debugInfo: true };
+  const previous = Object.keys(settings).map((key) => [key, config.inspect(key)?.globalValue] as const);
   try {
+    for (const [key, value] of Object.entries(settings)) {
+      await config.update(key, value, vscode.ConfigurationTarget.Global);
+    }
     await vscode.workspace.fs.writeFile(cppFile, new TextEncoder().encode([
       "#include <iostream>",
+      "#if __cplusplus != 202002L || !defined(__OPTIMIZE__)",
+      '#error "The C++ standard and optimization settings were not applied."',
+      "#endif",
       "int main() {",
       '  std::cout << "C++: " << 53 << std::endl;',
       "}",
@@ -78,6 +90,9 @@ export async function run(): Promise<void> {
       if (!WebAssembly.Module.exports(wasm).some((item) => item.name === "_start")) {
         throw new Error(`Build did not save a WASI executable: ${outputFile.path}`);
       }
+      if (WebAssembly.Module.customSections(wasm, ".debug_info").length === 0) {
+        throw new Error(`Debug information was not saved: ${outputFile.path}`);
+      }
     }
     await checkEditorRun(file, "Editor: 52");
     await checkEditorRun(cppFile, "C++: 53");
@@ -87,6 +102,9 @@ export async function run(): Promise<void> {
     terminalListener?.dispose();
     outputListener?.dispose();
     terminal?.dispose();
+    for (const [key, value] of previous) {
+      await config.update(key, value, vscode.ConfigurationTarget.Global);
+    }
     for (const fixture of [file, artifact, cppFile, cppArtifact]) {
       try {
         await vscode.workspace.fs.delete(fixture);

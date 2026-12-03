@@ -39,11 +39,36 @@ Like-Cは起動時にWashの `registerCommand` APIで `likec` を登録する。
 
 WASI向けの成果物を保存するには、Washで `likec build main.c -o main.wasm` を実行する。コンパイルに成功すると、ワークスペース内の指定先へ `.wasm` ファイルを書き出す。実行する場合は別途WASIランタイムを使う。指定先に同名ファイルがあれば上書きする。
 
-Washでは `likec main.cpp` でC++を実行し、`likec build main.cpp -o main.wasm` で成果物を保存できる。`.cpp`、`.cc`、`.cxx`、`.c++`、`.cp`、`.C` はC++23（GNU拡張あり）としてコンパイルする。エディターから実行する場合は、VS Codeの言語モードでCかC++かを判定する。
+Washでは `likec main.cpp` でC++を実行し、`likec build main.cpp -o main.wasm` で成果物を保存できる。`.cpp`、`.cc`、`.cxx`、`.c++`、`.cp`、`.C` はC++として判定する。エディターから実行する場合は、VS Codeの言語モードでCかC++かを判定する。
 
 YoWASPのClang/LLDでコンパイルし、WASIランタイムで実行する。コンパイラ用Workerは再利用し、実行用Workerはコマンドごとに起動する。ツールチェーン（展開後約104 MB）はビルド時に `dist/web/` にコピーし、最初のコンパイル時に読み込む。現在の対象はCまたはC++のソース1ファイルで、実行中の対話入力には未対応。
 
 コンパイラを変更する場合は `src/web/compiler.ts` の `Compiler` インターフェースを実装し、`src/web/extension.ts` で使用する実装と `scripts/build-runner.mjs` のコンパイラ用ビルドを変更する。Washコマンドの入出力とWASIランナーは共通で使う。
+
+現在のWASIツールチェーンではC++例外処理を無効にしているため、`throw` や `try` / `catch` を使うコードは対象外です。
+
+### コンパイル設定
+
+VS Codeの設定で `Like-C` を検索するか、ワークスペースの `.vscode/settings.json` に設定する。複数フォルダーを開いている場合は、ソースファイルが属するフォルダーの設定を使う。設定はWashでの実行、エディターの ▶、WASM保存に共通で適用される。
+
+| 設定 | 既定値 | 選べる値 |
+|---|---|---|
+| `likec.cStandard` | `gnu17` | C89、C99、C11、C17、C23。各規格にISOモードとGNU拡張付きモードがある。 |
+| `likec.cppStandard` | `gnu++23` | C++98、11、14、17、20、23。各規格にISOモードとGNU拡張付きモードがある。 |
+| `likec.optimization` | `"0"` | `"0"`、`"1"`、`"2"`、`"3"`、`"s"`、`"z"`。最後の2つはサイズを優先する。 |
+| `likec.warnings` | `default` | `default`、`all`（`-Wall`）、`extra`（`-Wextra`も有効）、`pedantic`（`-Wpedantic`も有効） |
+| `likec.warningsAsErrors` | `false` | `true` で警告をエラーにする。 |
+| `likec.debugInfo` | `false` | `true` でWASMにデバッグ情報を含める。 |
+
+```json
+{
+    "likec.cStandard": "c11",
+    "likec.cppStandard": "c++20",
+    "likec.optimization": "2",
+    "likec.warnings": "extra",
+    "likec.debugInfo": true
+}
+```
 
 ### ローカル開発
 
