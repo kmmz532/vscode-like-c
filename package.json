@@ -1,162 +1,163 @@
 {
-    "name": "vscode-like-c",
-    "displayName": "Like-C",
-    "description": "A Plugin that compiling Like-C lightly on VSCode for Web",
-    "version": "1.0.0",
-    "license": "MIT",
-    "private": true,
-    "engines": {
-        "vscode": "^1.90.0"
-    },
-    "browser": "./dist/web/extension.js",
-    "activationEvents": [
-        "*"
+  "name": "vscode-like-c",
+  "displayName": "Like-C",
+  "description": "A Plugin that compiling Like-C lightly on VSCode for Web",
+  "version": "0.0.1",
+  "publisher": "kmmz1127",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "browser": "./dist/web/extension.js",
+  "activationEvents": [
+    "*"
+  ],
+  "scripts": {
+    "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap && node scripts/build-runner.mjs",
+    "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
+    "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
+    "typecheck": "tsc --noEmit",
+    "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash ."
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-web": "^0.0.81",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "extensionDependencies": [
+    "kmmz1127.vscode-wash"
+  ],
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "@yowasp/clang": "22.0.0-git20695-13"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "likec.runActiveFile",
+        "title": "Run C/C++ File",
+        "category": "Like-C",
+        "icon": "$(play)",
+        "enablement": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled && !likec.editorRunActive"
+      },
+      {
+        "command": "likec.stopRun",
+        "title": "Stop C/C++ Run",
+        "category": "Like-C",
+        "icon": "$(debug-stop)",
+        "enablement": "likec.editorRunActive"
+      }
     ],
-    "scripts": {
-        "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap && node scripts/build-runner.mjs",
-        "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
-        "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
-        "typecheck": "tsc --noEmit",
-        "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash ."
-    },
-    "devDependencies": {
-        "@types/vscode": "^1.90.0",
-        "@vscode/test-web": "^0.0.81",
-        "esbuild": "^0.28.2",
-        "typescript": "^7.0.2"
-    },
-    "extensionDependencies": [
-        "kmmz532.vscode-wash"
-    ],
-    "dependencies": {
-        "@bjorn3/browser_wasi_shim": "0.4.2",
-        "@yowasp/clang": "22.0.0-git20695-13"
-    },
-    "contributes": {
-        "commands": [
-            {
-                "command": "likec.runActiveFile",
-                "title": "Run C/C++ File",
-                "category": "Like-C",
-                "icon": "$(play)",
-                "enablement": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled && !likec.editorRunActive"
-            },
-            {
-                "command": "likec.stopRun",
-                "title": "Stop C/C++ Run",
-                "category": "Like-C",
-                "icon": "$(debug-stop)",
-                "enablement": "likec.editorRunActive"
-            }
-        ],
-        "menus": {
-            "editor/title": [
-                {
-                    "command": "likec.runActiveFile",
-                    "when": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled && !likec.editorRunActive",
-                    "group": "navigation"
-                },
-                {
-                    "command": "likec.stopRun",
-                    "when": "likec.editorRunActive",
-                    "group": "navigation"
-                }
-            ]
+    "menus": {
+      "editor/title": [
+        {
+          "command": "likec.runActiveFile",
+          "when": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled && !likec.editorRunActive",
+          "group": "navigation"
         },
-        "configuration": {
-            "title": "Like-C",
-            "properties": {
-                "likec.cStandard": {
-                    "type": "string",
-                    "enum": [
-                        "c89",
-                        "gnu89",
-                        "c99",
-                        "gnu99",
-                        "c11",
-                        "gnu11",
-                        "c17",
-                        "gnu17",
-                        "c23",
-                        "gnu23"
-                    ],
-                    "default": "gnu17",
-                    "description": "Language standard for C source files.",
-                    "scope": "resource"
-                },
-                "likec.cppStandard": {
-                    "type": "string",
-                    "enum": [
-                        "c++98",
-                        "gnu++98",
-                        "c++11",
-                        "gnu++11",
-                        "c++14",
-                        "gnu++14",
-                        "c++17",
-                        "gnu++17",
-                        "c++20",
-                        "gnu++20",
-                        "c++23",
-                        "gnu++23"
-                    ],
-                    "default": "gnu++23",
-                    "description": "Language standard for C++ source files.",
-                    "scope": "resource"
-                },
-                "likec.optimization": {
-                    "type": "string",
-                    "enum": [
-                        "0",
-                        "1",
-                        "2",
-                        "3",
-                        "s",
-                        "z"
-                    ],
-                    "enumDescriptions": [
-                        "Disable optimization.",
-                        "Optimize with modest compile time.",
-                        "Enable most performance optimizations.",
-                        "Enable more aggressive performance optimizations.",
-                        "Optimize for size.",
-                        "Optimize more aggressively for size."
-                    ],
-                    "default": "0",
-                    "description": "Optimization level passed to Clang.",
-                    "scope": "resource"
-                },
-                "likec.warnings": {
-                    "type": "string",
-                    "enum": [
-                        "default",
-                        "all",
-                        "extra",
-                        "pedantic"
-                    ],
-                    "enumDescriptions": [
-                        "Use Clang's default warnings.",
-                        "Enable -Wall.",
-                        "Enable -Wall and -Wextra.",
-                        "Enable -Wall, -Wextra, and -Wpedantic."
-                    ],
-                    "default": "default",
-                    "description": "Sets the compiler warning level.",
-                    "scope": "resource"
-                },
-                "likec.warningsAsErrors": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Treat compiler warnings as errors.",
-                    "scope": "resource"
-                },
-                "likec.debugInfo": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Generate debug information in the WASM executable.",
-                    "scope": "resource"
-                }
-            }
+        {
+          "command": "likec.stopRun",
+          "when": "likec.editorRunActive",
+          "group": "navigation"
         }
+      ]
+    },
+    "configuration": {
+      "title": "Like-C",
+      "properties": {
+        "likec.cStandard": {
+          "type": "string",
+          "enum": [
+            "c89",
+            "gnu89",
+            "c99",
+            "gnu99",
+            "c11",
+            "gnu11",
+            "c17",
+            "gnu17",
+            "c23",
+            "gnu23"
+          ],
+          "default": "gnu17",
+          "description": "Language standard for C source files.",
+          "scope": "resource"
+        },
+        "likec.cppStandard": {
+          "type": "string",
+          "enum": [
+            "c++98",
+            "gnu++98",
+            "c++11",
+            "gnu++11",
+            "c++14",
+            "gnu++14",
+            "c++17",
+            "gnu++17",
+            "c++20",
+            "gnu++20",
+            "c++23",
+            "gnu++23"
+          ],
+          "default": "gnu++23",
+          "description": "Language standard for C++ source files.",
+          "scope": "resource"
+        },
+        "likec.optimization": {
+          "type": "string",
+          "enum": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "s",
+            "z"
+          ],
+          "enumDescriptions": [
+            "Disable optimization.",
+            "Optimize with modest compile time.",
+            "Enable most performance optimizations.",
+            "Enable more aggressive performance optimizations.",
+            "Optimize for size.",
+            "Optimize more aggressively for size."
+          ],
+          "default": "0",
+          "description": "Optimization level passed to Clang.",
+          "scope": "resource"
+        },
+        "likec.warnings": {
+          "type": "string",
+          "enum": [
+            "default",
+            "all",
+            "extra",
+            "pedantic"
+          ],
+          "enumDescriptions": [
+            "Use Clang's default warnings.",
+            "Enable -Wall.",
+            "Enable -Wall and -Wextra.",
+            "Enable -Wall, -Wextra, and -Wpedantic."
+          ],
+          "default": "default",
+          "description": "Sets the compiler warning level.",
+          "scope": "resource"
+        },
+        "likec.warningsAsErrors": {
+          "type": "boolean",
+          "default": false,
+          "description": "Treat compiler warnings as errors.",
+          "scope": "resource"
+        },
+        "likec.debugInfo": {
+          "type": "boolean",
+          "default": false,
+          "description": "Generate debug information in the WASM executable.",
+          "scope": "resource"
+        }
+      }
     }
+  }
 }
