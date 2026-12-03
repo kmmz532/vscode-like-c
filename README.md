@@ -33,7 +33,7 @@ Hello: 50
 
 コンパイル専用の出力欄ではなく、ユーザーがコマンドを入力できるシェル環境を用意したい。
 
-### Wash（Web UNIX Shell）
+### Wash（Web Unix-like Shell）
 
 当面はこのリポジトリの `wash/` に配置し、将来的に独立したリポジトリへ分離する想定。
 
@@ -42,6 +42,7 @@ Washはブラウザ内で動作する軽量なUNIX風シェルを目指す。Lin
 基本方針:
 
 - VS Codeに依存しないTypeScript製のシェルエンジンとして設計する。
+- シェルの構文解析・実行と標準コマンドには、TypeScript製のbashエミュレータ [just-bash](https://github.com/vercel-labs/just-bash) を利用する。
 - 仮想ファイルシステム、コマンド解析・実行、標準入出力を分離する。
 - `pwd`、`ls`、`cd`、`cat`、`echo` などの基本コマンドから始める。
 - 将来的に `mkdir`、`touch`、`cp`、`mv`、`rm`、パイプ、リダイレクトなどを検討する。
