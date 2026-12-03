@@ -1,10 +1,11 @@
 import * as vscode from "vscode";
+import type { SourceFile, SourceLanguage } from "./compiler";
 import { showRunTerminal } from "./run-terminal";
 import { createYoWaspCompiler } from "./yowasp";
 import { createWorker, request, type Result } from "./worker";
 
-const runUsage = "Usage: likec <source.c> [program arguments...]\n";
-const buildUsage = "Usage: likec build <source.c> -o <output.wasm>\n";
+const runUsage = "Usage: likec <source.c|source.cpp> [program arguments...]\n";
+const buildUsage = "Usage: likec build <source.c|source.cpp> -o <output.wasm>\n";
 
 interface CommandContext {
   cwd: string;
@@ -26,7 +27,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const asset = (name: string) => vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist/web", name));
   const compiler = createYoWaspCompiler(asset);
   context.subscriptions.push(compiler);
-  const execute = async (source: Uint8Array, argv: string[], stdin: string, signal?: AbortSignal): Promise<Result> => {
+  const execute = async (source: SourceFile, argv: string[], stdin: string, signal?: AbortSignal): Promise<Result> => {
     try {
       const compiled = await compiler.compile(source, signal);
       if ("exitCode" in compiled) {
@@ -48,12 +49,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   context.subscriptions.push(vscode.commands.registerCommand("likec.runActiveFile", () => {
     const document = vscode.window.activeTextEditor?.document;
-    if (!document || document.languageId !== "c" || document.isUntitled || !vscode.workspace.getWorkspaceFolder(document.uri)) {
-      void vscode.window.showWarningMessage("Open a C file in the workspace to run it with Like-C.");
+    if (!document || (document.languageId !== "c" && document.languageId !== "cpp") || document.isUntitled || !vscode.workspace.getWorkspaceFolder(document.uri)) {
+      void vscode.window.showWarningMessage("Open a C or C++ file in the workspace to run it with Like-C.");
       return;
     }
     const name = document.uri.path.split("/").pop() ?? "main.c";
-    const source = new TextEncoder().encode(document.getText());
+    const source: SourceFile = { contents: new TextEncoder().encode(document.getText()), language: document.languageId };
     showRunTerminal(name, (signal) => execute(source, [name], "", signal));
   }));
 
@@ -80,7 +81,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           const outputUri = workspaceUri(cwd, output);
           if (inputUri.toString() === outputUri.toString()) throw new Error("Use a different output file.");
           const source = await vscode.workspace.fs.readFile(inputUri);
-          const compiled = await compiler.compile(source, signal);
+          const compiled = await compiler.compile({ contents: source, language: languageForPath(input) }, signal);
           if ("exitCode" in compiled) {
             return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
           }
@@ -89,12 +90,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           return { stdout: `Wrote ${output}\n`, stderr: compiled.diagnostics, exitCode: 0 };
         }
         const source = await vscode.workspace.fs.readFile(workspaceUri(cwd, file));
-        return await execute(source, [file, ...args], stdin, signal);
+        return await execute({ contents: source, language: languageForPath(file) }, [file, ...args], stdin, signal);
       } catch (error) {
         return failure(error);
       }
     },
   }));
+}
+
+function languageForPath(file: string): SourceLanguage {
+  return /\.(cc|cpp|cxx|c\+\+|cp)$/i.test(file) || file.endsWith(".C") ? "cpp" : "c";
 }
 
 function workspaceUri(cwd: string, file: string): vscode.Uri {

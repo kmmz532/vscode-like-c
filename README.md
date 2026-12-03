@@ -1,6 +1,6 @@
 # Like-C
 
-Web版VS Code上でC言語のソースコードをコンパイル・実行するための拡張機能。
+Web版VS Code上でC/C++のソースコードをコンパイル・実行するための拡張機能。
 
 ## 目的
 
@@ -35,11 +35,13 @@ Hello: 50
 Like-Cは起動時にWashの `registerCommand` APIで `likec` を登録する。
 「Wash: Open Terminal」で新しいターミナルを開き、`likec main.c` でワークスペース内のCソースをコンパイルして実行する。`likec main.c arg` のように引数を渡せる。標準入力は `echo 50 | likec main.c` や `likec main.c < input.txt` で渡せる。
 
-エディターでワークスペース内のCファイルを開き、右上の ▶（**Like-C: Run C File**）を押して実行することもできる。ボタンは編集中の内容を使い、標準出力・診断・終了コードを「Like-C」ターミナルに表示する。引数や標準入力を渡す場合はWashの `likec` を使う。
+エディターでワークスペース内のC/C++ファイルを開き、右上の ▶（**Like-C: Run C/C++ File**）を押して実行することもできる。ボタンは編集中の内容を使い、標準出力・診断・終了コードを「Like-C」ターミナルに表示する。引数や標準入力を渡す場合はWashの `likec` を使う。
 
 WASI向けの成果物を保存するには、Washで `likec build main.c -o main.wasm` を実行する。コンパイルに成功すると、ワークスペース内の指定先へ `.wasm` ファイルを書き出す。実行する場合は別途WASIランタイムを使う。指定先に同名ファイルがあれば上書きする。
 
-YoWASPのClang/LLDでコンパイルし、WASIランタイムで実行する。コンパイラ用Workerは再利用し、実行用Workerはコマンドごとに起動する。ツールチェーン（展開後約104 MB）はビルド時に `dist/web/` にコピーし、最初のコンパイル時に読み込む。現在の対象はCソース1ファイルで、実行中の対話入力には未対応。
+Washでは `likec main.cpp` でC++を実行し、`likec build main.cpp -o main.wasm` で成果物を保存できる。`.cpp`、`.cc`、`.cxx`、`.c++`、`.cp`、`.C` はC++23（GNU拡張あり）としてコンパイルする。エディターから実行する場合は、VS Codeの言語モードでCかC++かを判定する。
+
+YoWASPのClang/LLDでコンパイルし、WASIランタイムで実行する。コンパイラ用Workerは再利用し、実行用Workerはコマンドごとに起動する。ツールチェーン（展開後約104 MB）はビルド時に `dist/web/` にコピーし、最初のコンパイル時に読み込む。現在の対象はCまたはC++のソース1ファイルで、実行中の対話入力には未対応。
 
 コンパイラを変更する場合は `src/web/compiler.ts` の `Compiler` インターフェースを実装し、`src/web/extension.ts` で使用する実装と `scripts/build-runner.mjs` のコンパイラ用ビルドを変更する。Washコマンドの入出力とWASIランナーは共通で使う。
 

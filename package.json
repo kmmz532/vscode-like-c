@@ -36,17 +36,17 @@
         "commands": [
             {
                 "command": "likec.runActiveFile",
-                "title": "Run C File",
+                "title": "Run C/C++ File",
                 "category": "Like-C",
                 "icon": "$(play)",
-                "enablement": "editorLangId == c && resourceScheme != untitled"
+                "enablement": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled"
             }
         ],
         "menus": {
             "editor/title": [
                 {
                     "command": "likec.runActiveFile",
-                    "when": "editorLangId == c && resourceScheme != untitled",
+                    "when": "editorLangId =~ /^(c|cpp)$/ && resourceScheme != untitled",
                     "group": "navigation"
                 }
             ]

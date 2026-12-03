@@ -1,4 +1,4 @@
-import type { Compilation, Compiler } from "./compiler";
+import type { Compilation, Compiler, SourceFile } from "./compiler";
 import { createWorker, request, type WorkerHandle } from "./worker";
 
 type ReadAsset = (name: string) => Thenable<Uint8Array>;
@@ -10,7 +10,7 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
   let pending: Promise<unknown> = Promise.resolve();
   const lifetime = new AbortController();
 
-  async function compile(source: Uint8Array, signal: AbortSignal): Promise<Compilation> {
+  async function compile(source: SourceFile, signal: AbortSignal): Promise<Compilation> {
     signal.throwIfAborted();
     try {
       let result: Compilation | { error: string };

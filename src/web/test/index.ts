@@ -21,12 +21,22 @@ export async function run(): Promise<void> {
     "  return 0;",
     "}",
   ].join("\n")));
+  const cppName = name.replace(/\.c$/, ".cpp");
+  const cppFile = vscode.Uri.joinPath(folder.uri, cppName);
+  const cppOutputName = cppName.replace(/\.cpp$/, "-cpp.wasm");
+  const cppArtifact = vscode.Uri.joinPath(folder.uri, cppOutputName);
   let terminal: vscode.Terminal | undefined;
   let terminalListener: vscode.Disposable | undefined;
   let outputListener: vscode.Disposable | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let output = "";
   try {
+    await vscode.workspace.fs.writeFile(cppFile, new TextEncoder().encode([
+      "#include <iostream>",
+      "int main() {",
+      '  std::cout << "C++: " << 53 << std::endl;',
+      "}",
+    ].join("\n")));
     const executed = new Promise<void>((resolve, reject) => {
       timeout = setTimeout(() => reject(new Error(`Like-C did not print the expected output: ${output}`)), 75_000);
       terminalListener = vscode.window.onDidOpenTerminal((candidate) => {
@@ -38,6 +48,8 @@ export async function run(): Promise<void> {
           { command: `echo 50 | likec ${name} Hello`, expected: "Hello: 50\r\n" },
           { command: `echo 51 | likec ${name} Hello`, expected: "Hello: 51\r\n" },
           { command: `likec build ${name} -o ${outputName}`, expected: `Wrote ${outputName}\r\n` },
+          { command: `likec ${cppName}`, expected: "C++: 53\r\n" },
+          { command: `likec build ${cppName} -o ${cppOutputName}`, expected: `Wrote ${cppOutputName}\r\n` },
         ];
         let completed = 0;
         let running = false;
@@ -61,27 +73,31 @@ export async function run(): Promise<void> {
     });
     await Promise.all([executed, vscode.commands.executeCommand("wash.openTerminal")]);
     if (output.includes("Editor: 52")) throw new Error("Build executed the program.");
-    const wasm = await WebAssembly.compile(Uint8Array.from(await vscode.workspace.fs.readFile(artifact)));
-    if (!WebAssembly.Module.exports(wasm).some((item) => item.name === "_start")) {
-      throw new Error("Build did not save a WASI executable.");
+    for (const outputFile of [artifact, cppArtifact]) {
+      const wasm = await WebAssembly.compile(Uint8Array.from(await vscode.workspace.fs.readFile(outputFile)));
+      if (!WebAssembly.Module.exports(wasm).some((item) => item.name === "_start")) {
+        throw new Error(`Build did not save a WASI executable: ${outputFile.path}`);
+      }
     }
-    await checkEditorRun(file);
+    await checkEditorRun(file, "Editor: 52");
+    await checkEditorRun(cppFile, "C++: 53");
     console.log("LIKE_C_WEB_OK");
   } finally {
     clearTimeout(timeout);
     terminalListener?.dispose();
     outputListener?.dispose();
     terminal?.dispose();
-    await vscode.workspace.fs.delete(file);
-    try {
-      await vscode.workspace.fs.delete(artifact);
-    } catch (error) {
-      if (!(error instanceof vscode.FileSystemError) || error.code !== "FileNotFound") throw error;
+    for (const fixture of [file, artifact, cppFile, cppArtifact]) {
+      try {
+        await vscode.workspace.fs.delete(fixture);
+      } catch (error) {
+        if (!(error instanceof vscode.FileSystemError) || error.code !== "FileNotFound") throw error;
+      }
     }
   }
 }
 
-async function checkEditorRun(file: vscode.Uri): Promise<void> {
+async function checkEditorRun(file: vscode.Uri, expected: string): Promise<void> {
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
   let terminal: vscode.Terminal | undefined;
   let terminalListener: vscode.Disposable | undefined;
@@ -99,7 +115,7 @@ async function checkEditorRun(file: vscode.Uri): Promise<void> {
         outputListener = pty.onDidWrite((data) => {
           output += data;
           if (!data.includes("Exit code:")) return;
-          if (output.includes("Editor: 52\r\n") && data.includes("Exit code: 0")) resolve();
+          if (output.includes(expected + "\r\n") && data.includes("Exit code: 0")) resolve();
           else reject(new Error(`Editor run failed: ${output}`));
         });
       });

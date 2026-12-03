@@ -1,8 +1,9 @@
 import { loadResources } from "./yowasp-assets";
 import { commands, Exit } from "@yowasp/clang";
+import type { SourceFile } from "./compiler";
 
 interface CompileRequest {
-  source: Uint8Array;
+  source: SourceFile;
   resources?: [string, ArrayBuffer][];
 }
 
@@ -11,9 +12,13 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
   let diagnostics = "";
   const decoder = new TextDecoder();
   try {
-    const output = await commands.clang(
-      ["main.c", "-std=gnu17", "-o", "main.wasm"],
-      { "main.c": data.source },
+    const cpp = data.source.language === "cpp";
+    const input = cpp ? "main.cpp" : "main.c";
+    const compile = cpp ? commands["clang++"] : commands.clang;
+    const standard = cpp ? "-std=gnu++23" : "-std=gnu17";
+    const output = await compile(
+      [input, standard, "-o", "main.wasm"],
+      { [input]: data.source.contents },
       {
         stdout: null,
         stderr: (bytes) => { if (bytes) diagnostics += decoder.decode(bytes, { stream: true }); },
