@@ -1,0 +1,71 @@
+# Like-C
+
+[English](README.md) | [日本語](README.ja.md)
+
+VS Code for the WebでC/C++をコンパイル・実行する拡張機能です。エディターの実行ボタンとWashターミナルから使えます。ローカルのC/C++コンパイラをインストールする必要はありません。
+
+## 使い方
+
+Like-Cは [vscode-wash](https://github.com/kmmz532/vscode-wash)（`kmmz1127.vscode-wash`）を使用します。初回リリースを準備中です。手元で試す場合は、[開発環境での起動](#開発環境での起動)で両方の拡張機能を起動してください。
+
+1. ワークスペースを開き、[sample/scanf.c](sample/scanf.c) や [sample/stdin.cpp](sample/stdin.cpp) をエディターで開きます。
+2. エディター右上の ▶ **Like-C: Run C/C++ File** を選びます。Washから使う場合は **Wash: Open Terminal** でターミナルを開き、`likec sample/scanf.c` を実行します。
+3. `Number:` と表示されたら整数を入力してEnterを押します。プログラムが入力した値を表示します。
+
+▶は、既存のワークスペースファイルを編集中であれば、未保存の内容も実行します。■ **Like-C: Stop C/C++ Run** で中断できます。対話端末ではCtrl+Cで中断、Ctrl+Dで入力を終了します。
+
+## Washのコマンド
+
+| コマンド | 動作 |
+| --- | --- |
+| `likec main.c hello` | コンパイルして実行し、`hello` をプログラム引数として渡す。 |
+| `echo 50 \| likec main.c` | パイプから標準入力を渡す。ファイルからのリダイレクトも利用できる。 |
+| `likec --interactive main.c` | 対話入力用のLike-Cターミナルを別に開く。 |
+| `likec build main.cpp -o main.wasm` | WASI向けの成果物をワークスペースに保存する。成功時は同名の出力を上書きする。 |
+| `likec run main.wasm` | 保存済みWASMを再コンパイルせずに実行する。 |
+
+`likec main.c` を単独で実行すると同じWashターミナルで入力できます。パイプやリダイレクトが指定された場合は、その入力元を使います。
+
+## 設定
+
+VS Codeの設定で **Like-C** を検索するか、`.vscode/settings.json` を編集します。複数フォルダーを開いている場合は、ソースファイルの所属フォルダーの設定が使われます。
+
+| 設定 | 既定値 | 内容 |
+| --- | --- | --- |
+| `likec.cStandard` | `gnu17` | Cの言語規格。ISOモードとGNU拡張付きモードを選べる。 |
+| `likec.cppStandard` | `gnu++23` | C++の言語規格。ISOモードとGNU拡張付きモードを選べる。 |
+| `likec.optimization` | `"0"` | 最適化レベル。速度重視は `"1"`、`"2"`、`"3"`、サイズ重視は `"s"`、`"z"`。 |
+| `likec.warnings` | `default` | 警告レベル。`default`、`all`、`extra`、`pedantic` を選べる。 |
+| `likec.warningsAsErrors` | `false` | 警告をエラーとして扱う。 |
+| `likec.debugInfo` | `false` | 保存したWASMにデバッグ情報を含める。 |
+
+## 制約
+
+- 現在はソース1ファイルずつのビルドに対応します。複数ソースやワークスペース内のヘッダーは [TASK.md](TASK.md) で管理しています。
+- 対話入力にはWebAssembly JSPI対応ブラウザが必要です。パイプとリダイレクトはJSPIが利用できないブラウザでも使えます。
+- 現在のWASIツールチェーンはC++例外処理を無効にしています。
+- コンパイラ資材は展開後約104 MBで、最初のコンパイル時に読み込みます。
+
+## 開発環境での起動
+
+Like-Cリポジトリのルートで実行します。
+
+```sh
+git submodule update --init
+npm --prefix vscode-wash ci
+npm --prefix vscode-wash run build
+npm ci
+npm run web
+```
+
+`npm run typecheck` と `npm run test:web` で確認できます。[要件定義](docs/requirements.md)・[基本設計](docs/design.md)・[リリースタスク](TASK.md)も参照してください。
+
+## 不具合報告と機能リクエスト
+
+ブラウザのバージョン、実行したコマンドまたは操作、再現できる短いC/C++コードを添えて報告してください。[Like-C Issues](https://github.com/kmmz532/vscode-like-c/issues)
+
+## ライセンス
+
+[MIT](LICENSE)。コンパイラとランタイム資材には、各上流プロジェクトのライセンスが適用されます。
+
+[配布ライセンスの確認状況](docs/third-party-licenses.md)
