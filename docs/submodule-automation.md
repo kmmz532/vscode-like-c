@@ -28,6 +28,7 @@ app/                ← 普段はここだけを開いて作業する
 | 子に新しいコミットを作るたびに、親のコミットへ子の記録を含める必要がある | `pre-commit` フックで自動的に含める |
 | 親より先に子をpushしないと、親が存在しないコミットを指してしまう | `push.recurseSubmodules=on-demand` で、親のpush時に子を先にpushする |
 | pullやブランチの切り替えで、子が記録と食い違う | `submodule.recurse=true` で子も合わせる |
+| 親のcheckoutやpullのたびに、子がブランチのない状態になる | `post-checkout`・`post-merge` フックで子を `main` に戻す |
 | 上記の設定を、clone直後に各リポジトリで行う必要がある | `npm install` の `prepare` で自動的に設定する |
 
 ## 1. サブモジュールのソースを直接参照する
@@ -109,8 +110,10 @@ import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-const run = (command, cwd = ".") => execSync(command, { cwd, stdio: "inherit" });
-const read = (command, cwd = ".") => execSync(command, { cwd, encoding: "utf8" });
+// フックから実行された場合に親を指す環境変数を、子に対するgitコマンドへ引き継がない。
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_(DIR|INDEX_FILE|WORK_TREE|PREFIX)$/.test(name)));
+const run = (command, cwd = ".") => execSync(command, { cwd, env, stdio: "inherit" });
+const read = (command, cwd = ".") => execSync(command, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 
 // gitの管理下にない場合（配布物の展開先など）は何もしない。
 try {
@@ -161,7 +164,8 @@ function usePushProtocolOf(parent, directory) {
   }
 }
 
-// ブランチのない状態の子を、origin/main と同じコミットにある場合だけ main へ切り替える。
+// ブランチのない状態の子を main へ戻す。main がない、または main が現在のコミットの祖先である場合だけ、
+// main を現在のコミットまで進めて切り替える。main に独自のコミットがある場合は何もしない。
 function attachToMain(directory) {
   const git = (command) => {
     try {
@@ -172,14 +176,29 @@ function attachToMain(directory) {
   };
   if (git("symbolic-ref -q HEAD") !== undefined) return;
   const head = git("rev-parse HEAD");
-  if (!head || head !== git("rev-parse --verify -q origin/main")) return;
+  if (!head) return;
   const local = git("rev-parse --verify -q refs/heads/main");
   if (local !== undefined && git(`merge-base --is-ancestor ${local} ${head}`) === undefined) return;
-  run("git checkout -q -B main origin/main", directory);
+  run("git checkout -q -B main HEAD", directory);
+  if (git("rev-parse --verify -q refs/remotes/origin/main") !== undefined) {
+    run("git branch -q --set-upstream-to=origin/main main", directory);
+  }
 }
 ```
 
 `host` と `app` の両方に同じスクリプトを置く。`app` の `npm install` は、入れ子の `core` まで設定する。
+
+## 4. checkoutとpullの後に子をブランチへ戻す
+
+`submodule.recurse=true` では、親のcheckoutやpullのたびに、子が記録されたコミットへブランチなしで切り替わる。`.githooks/post-checkout` と `.githooks/post-merge` を次の内容で作成し、セットアップのスクリプトを再実行して子を `main` に戻す。
+
+```sh
+#!/bin/sh
+[ -f scripts/setup.mjs ] && node scripts/setup.mjs >/dev/null 2>&1
+exit 0
+```
+
+`git reset` はフックを実行しないため、resetの後は `npm run prepare` を実行する。
 
 ## 開発の流れ
 
@@ -230,9 +249,13 @@ gitはフックの実行中、`GIT_INDEX_FILE` や `GIT_DIR` などの環境変�
 
 ### 子はブランチのない状態で取得される
 
-サブモジュールは、特定のコミットをブランチなしで（detached HEAD）チェックアウトする。この状態でコミットすると、どのブランチにも属さず、pushできない。
+サブモジュールは、特定のコミットをブランチなしで（detached HEAD）チェックアウトする。この状態でコミットすると、どのブランチにも属さず、pushできない。取得時だけでなく、`submodule.recurse=true` のもとでは親のcheckoutやpullのたびに同じ状態になる。
 
-セットアップでは、子が `origin/main` と同じコミットにある場合に限り、`main` へ切り替える。ローカルの `main` にpushしていないコミットがある場合は、上書きを避けるため切り替えない。
+`submodule.recurse` を無効にすると、pullしても子が古いコミットのまま残り、`pre-commit` フックがその古い記録を親のコミットに含めてしまう。こちらの方が危険なため、`submodule.recurse` は有効のまま、`post-checkout`・`post-merge` フックで子を `main` に戻す。
+
+戻す条件は、ローカルの `main` がないか、`main` が現在のコミットの祖先であることとする。この場合は `main` を早送りするだけで、コミットは失われない。`main` に現在のコミットに含まれないコミットがある場合は、何もしない。
+
+フックから実行するスクリプトは、親を指す環境変数（`GIT_DIR`、`GIT_INDEX_FILE` など）を取り除いてから子のgitコマンドを実行する。
 
 ### 子のpushで認証に失敗する
 
