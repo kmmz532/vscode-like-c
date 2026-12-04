@@ -2,6 +2,9 @@ import * as vscode from "vscode";
 import { createYoWaspCompiler } from "../yowasp";
 import { createWorker, request, type Result } from "../worker";
 
+// 入力が空のWashプロンプト。行の書き直しでは「$ 」の後に入力中の文字が続くため区別できる。
+const emptyPrompt = /\$ (?:\r\x1b\[\d+C)?$/;
+
 export async function run(): Promise<void> {
   const likeC = vscode.extensions.all.find((extension) => extension.packageJSON.name === "vscode-like-c");
   if (!likeC) throw new Error("Like-C was not loaded.");
@@ -153,7 +156,7 @@ export async function run(): Promise<void> {
             sent++;
             pty.handleInput?.(input[1]);
           }
-          if (!data.endsWith("$ ") || step >= steps.length) return;
+          if (!emptyPrompt.test(data) || step >= steps.length) return;
           if (step >= 0 && !received.includes(steps[step].expected)) {
             reject(new Error(`Like-C execution failed: ${output}`));
             return;
@@ -357,7 +360,7 @@ async function checkDisabledAlias(): Promise<void> {
         const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
         let submitted = false;
         listener = pty.onDidWrite((text) => {
-          if (!submitted && text.endsWith("$ ")) {
+          if (!submitted && emptyPrompt.test(text)) {
             submitted = true;
             pty.handleInput?.("gcc --version");
             pty.handleInput?.("\r");
