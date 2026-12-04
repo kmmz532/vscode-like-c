@@ -12,6 +12,8 @@ export async function run(): Promise<void> {
   const file = vscode.Uri.joinPath(folder.uri, name);
   const outputName = name.replace(/\.c$/, ".wasm");
   const artifact = vscode.Uri.joinPath(folder.uri, outputName);
+  const invalidName = name.replace(/\.c$/, "-invalid.c");
+  const invalidFile = vscode.Uri.joinPath(folder.uri, invalidName);
   const emptyName = name.replace(/\.c$/, "-empty.txt");
   const emptyFile = vscode.Uri.joinPath(folder.uri, emptyName);
   const loopFile = vscode.Uri.joinPath(folder.uri, name.replace(/\.c$/, "-loop.c"));
@@ -64,6 +66,7 @@ export async function run(): Promise<void> {
       '  std::cout << "C++: " << value << std::endl;',
       "}",
     ].join("\n")));
+    await vscode.workspace.fs.writeFile(invalidFile, new TextEncoder().encode("int main(void) { invalid_identifier; }"));
     await vscode.workspace.fs.writeFile(emptyFile, new Uint8Array());
     await vscode.workspace.fs.writeFile(loopFile, new TextEncoder().encode(
       '#include <stdio.h>\nint main(void) { puts("Loop started"); fflush(stdout); for (;;) {} }'
@@ -79,6 +82,8 @@ export async function run(): Promise<void> {
           { command: `echo 50 | likec ${name} Hello`, expected: "Hello: 50\r\n" },
           { command: `echo 51 | likec ${name} Hello`, expected: "Hello: 51\r\n" },
           { command: `likec build ${name} -o ${outputName}`, expected: `Wrote ${outputName}\r\n` },
+          { command: `likec build ${invalidName} -o ${outputName}; echo BUILD:$?`, expected: "error:" },
+          { command: "echo build-check", expected: "\r\nbuild-check\r\n" },
           { command: `echo 54 | likec run ${outputName} Saved`, expected: "Saved: 54\r\n" },
           { command: `likec run ${outputName}`, expected: "Editor: 52\r\n", input: [["First: ", "20\r"], ["Second: ", "32\r"], ["Editor: 52\r\n", "\x04"]] },
           { command: `printf '' | likec run ${outputName} Saved; echo EXIT:$?`, expected: "\r\nEXIT:1\r\n" },
@@ -101,7 +106,7 @@ export async function run(): Promise<void> {
             sent++;
             pty.handleInput?.(input[1]);
           }
-          if (!data.endsWith("$ ")) return;
+          if (!data.endsWith("$ ") || step >= steps.length) return;
           if (step >= 0 && !received.includes(steps[step].expected)) {
             reject(new Error(`Like-C execution failed: ${output}`));
             return;
@@ -119,6 +124,7 @@ export async function run(): Promise<void> {
       });
     });
     await Promise.all([executed, vscode.commands.executeCommand("wash.openTerminal")]);
+    if (!output.includes("BUILD:1")) throw new Error("Failed build returned success.");
     if (output.split("Editor: 52").length !== 3) throw new Error("Build executed the program or saved WASM output was incorrect.");
     for (const outputFile of [artifact, cppArtifact]) {
       const wasm = await WebAssembly.compile(Uint8Array.from(await vscode.workspace.fs.readFile(outputFile)));
@@ -163,7 +169,7 @@ export async function run(): Promise<void> {
     for (const [key, value] of previous) {
       await config.update(key, value, vscode.ConfigurationTarget.Global);
     }
-    for (const fixture of [file, artifact, cppFile, cppArtifact, emptyFile, loopFile]) {
+    for (const fixture of [file, artifact, cppFile, cppArtifact, emptyFile, loopFile, invalidFile]) {
       try {
         await vscode.workspace.fs.delete(fixture);
       } catch (error) {
