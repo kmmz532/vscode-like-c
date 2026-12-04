@@ -40,7 +40,7 @@ const tag = `v${version}`;
 const dir = mkdtempSync(join(tmpdir(), 'vscode-like-c-publish-'));
 const vsix = join(dir, `${name}-${version}.vsix`);
 try {
-  run(`npx @vscode/vsce package --out "${vsix}"`);
+  run(`npx @vscode/vsce package --no-dependencies --allow-star-activation --out "${vsix}"`);
   run(`npx @vscode/vsce publish --packagePath "${vsix}"`);
   run(`npx ovsx publish "${vsix}"`);
   // npm version で作ったコミットとタグを送ってからリリースを作る（タグがなければ今のコミットに作られる）

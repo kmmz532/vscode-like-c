@@ -1,0 +1,16 @@
+**
+!package.json
+!LICENSE
+!README.md
+!README.ja.md
+!THIRD_PARTY_NOTICES
+!images/icon.png
+!licenses/*.txt
+!sample/.vscode/settings.json
+!sample/Makefile
+!sample/*.{c,cpp,h}
+!dist/web/extension.js
+!dist/web/compiler.js
+!dist/web/runner.js
+!dist/web/llvm.core*.wasm
+!dist/web/llvm-resources.tar

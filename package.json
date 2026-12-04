@@ -5,6 +5,7 @@
   "version": "0.0.1",
   "publisher": "kmmz1127",
   "license": "MIT",
+  "icon": "images/icon.png",
   "private": false,
   "engines": {
     "vscode": "^1.90.0"
@@ -14,19 +15,6 @@
     "type": "git",
     "url": "git+https://github.com/kmmz532/vscode-like-c.git"
   },
-  "files": [
-    "LICENSE",
-    "README.md",
-    "README.ja.md",
-    "THIRD_PARTY_NOTICES",
-    "licenses/",
-    "sample/",
-    "dist/web/extension.js",
-    "dist/web/compiler.js",
-    "dist/web/runner.js",
-    "dist/web/llvm.core*.wasm",
-    "dist/web/llvm-resources.tar"
-  ],
   "activationEvents": [
     "*"
   ],
