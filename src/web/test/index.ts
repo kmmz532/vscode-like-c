@@ -16,7 +16,7 @@ export async function run(): Promise<void> {
     return new Uint8Array();
   });
   try {
-    await unavailableCompiler.compile({ language: "c", contents: new Uint8Array() });
+    await unavailableCompiler.build({ sources: [{ path: "main.c", language: "c", contents: new Uint8Array() }], files: {}, includeDirectories: [] });
     throw new Error("Compilation unexpectedly loaded the missing compiler asset.");
   } catch (error) {
     if (!(error instanceof Error) || !error.message.includes("Could not load Like-C compiler asset 'llvm-resources.tar'")) {
@@ -95,6 +95,11 @@ export async function run(): Promise<void> {
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "src", "helper.cpp"), encode('extern "C" int answer(void) { return 42; }'));
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "include", "answer.h"), encode('#include "nested/value.h"\n#define ANSWER VALUE\n'));
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "include", "nested", "value.h"), encode("#define VALUE 42\n"));
+    // 1ファイルの実行でも、同じフォルダー以下のヘッダーを読み込む。
+    await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(projectDir, "single", "lib"));
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "single", "main.c"), encode('#include <stdio.h>\n#include "greet.h"\n#include "lib/value.hpp"\nint main(void) { printf("%s: %d\\n", GREETING, VALUE); return 0; }'));
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "single", "greet.h"), encode('#define GREETING "Header"\n'));
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "single", "lib", "value.hpp"), encode("#define VALUE 7\n"));
     await vscode.workspace.fs.writeFile(emptyFile, new Uint8Array());
     await vscode.workspace.fs.writeFile(loopFile, new TextEncoder().encode(
       '#include <stdio.h>\nint main(void) { puts("Loop started"); fflush(stdout); for (;;) {} }'
@@ -126,6 +131,7 @@ export async function run(): Promise<void> {
           { command: "echo shell-ready", expected: "\r\nshell-ready\r\n" },
           { command: `likec build ${projectName}/src/main.c ${projectName}/src/helper.cpp -I ${projectName}/include -o ${projectName}/app.wasm`, expected: `Wrote ${projectName}/app.wasm\r\n` },
           { command: `likec run ${projectName}/app.wasm; echo PROJECT:$?`, expected: "\r\nPROJECT:0\r\n" },
+          { command: `likec ${projectName}/single/main.c`, expected: "Header: 7\r\n" },
           { command: `likec cc -c ${projectName}/src/main.c -I${projectName}/include -o ${projectName}/main.o`, expected: "Wrote " },
           { command: `likec cc -c ${projectName}/src/helper.cpp -o ${projectName}/helper.o`, expected: "Wrote " },
           { command: `likec cc --driver=c++ ${projectName}/main.o ${projectName}/helper.o -o ${projectName}/linked.wasm`, expected: "Wrote " },
@@ -262,9 +268,14 @@ export async function run(): Promise<void> {
       vscode.workspace.fs.readFile(vscode.Uri.joinPath(likeC.extensionUri, "dist/web", name))
     );
     try {
-      const legacy = await legacyCompiler.compile({
-        contents: new TextEncoder().encode("#if __STDC_VERSION__ != 201710L\n#error Expected default GNU17\n#endif\nint main(void) { return 0; }"),
-        language: "c",
+      const legacy = await legacyCompiler.build({
+        sources: [{
+          path: "main.c",
+          contents: new TextEncoder().encode("#if __STDC_VERSION__ != 201710L\n#error Expected default GNU17\n#endif\nint main(void) { return 0; }"),
+          language: "c",
+        }],
+        files: {},
+        includeDirectories: [],
       });
       if ("exitCode" in legacy || !WebAssembly.validate(legacy.wasm)) {
         throw new Error(`Compiler request without options failed: ${legacy.diagnostics}`);

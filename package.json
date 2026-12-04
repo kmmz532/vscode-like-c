@@ -215,6 +215,13 @@
           "default": false,
           "description": "Generate debug information in the WASM executable.",
           "scope": "resource"
+        },
+        "likec.timeLimit": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "scope": "application",
+          "description": "Maximum time in seconds a program may run before Like-C stops it. Time spent waiting for terminal input is not counted. 0 means no limit."
         }
       }
     }

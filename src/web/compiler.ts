@@ -1,5 +1,9 @@
 export type SourceLanguage = "c" | "cpp";
 
+export function languageForPath(path: string): SourceLanguage {
+  return /\.(cc|cpp|cxx|c\+\+|cp)$/i.test(path) || path.endsWith(".C") ? "cpp" : "c";
+}
+
 export interface CompilerOptions {
   standard: string;
   optimization: string;
@@ -18,14 +22,11 @@ export function defaultCompilerOptions(language: SourceLanguage): CompilerOption
   };
 }
 
-export interface SourceFile {
+export interface ProjectSource {
+  path: string;
   contents: Uint8Array;
   language: SourceLanguage;
   options?: CompilerOptions;
-}
-
-export interface ProjectSource extends SourceFile {
-  path: string;
 }
 
 export interface ProjectBuild {
@@ -41,7 +42,6 @@ export type Compilation =
   | { exitCode: number; diagnostics: string };
 
 export interface Compiler {
-  compile(source: SourceFile, signal?: AbortSignal): Promise<Compilation>;
   build(project: ProjectBuild, signal?: AbortSignal): Promise<Compilation>;
   dispose(): void;
 }

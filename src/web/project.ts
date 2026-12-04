@@ -1,9 +1,14 @@
 import * as vscode from "vscode";
-import type { ProjectBuild, ProjectSource, SourceLanguage } from "./compiler";
+import { languageForPath, type ProjectBuild, type ProjectSource, type SourceLanguage } from "./compiler";
 import { compilerOptions } from "./settings";
 
-function language(path: string): SourceLanguage {
-  return /\.(cc|cpp|cxx|c\+\+|cp)$/i.test(path) || path.endsWith(".C") ? "cpp" : "c";
+const HEADER = /\.(h|hh|hpp|hxx|h\+\+|inc|inl|ipp|tpp)$/i;
+
+export interface CollectOptions {
+  /** 保存していないエディターの内容を使う。 */
+  useUnsavedEdits?: boolean;
+  /** ソースと同じフォルダー以下から、ヘッダーの拡張子を持つファイルだけを集める。 */
+  headersOnly?: boolean;
 }
 
 function workspacePath(folder: vscode.WorkspaceFolder, uri: vscode.Uri): string {
@@ -72,7 +77,7 @@ export async function collectProject(
   inputs: vscode.Uri[],
   include: vscode.Uri[],
   signal?: AbortSignal,
-  useUnsavedEdits = false,
+  { useUnsavedEdits = false, headersOnly = false }: CollectOptions = {},
 ): Promise<ProjectBuild> {
   const folder = vscode.workspace.getWorkspaceFolder(inputs[0]);
   if (!folder) throw new Error("Source must be in a workspace folder.");
@@ -99,7 +104,7 @@ export async function collectProject(
     if (!path || sourcePaths.has(path)) throw new Error(`Duplicate or invalid source: ${uri.path}`);
     const stat = await vscode.workspace.fs.stat(uri);
     if (stat.type !== vscode.FileType.File) throw new Error(`Source must be a regular file: ${uri.path}`);
-    const kind = language(path);
+    const kind = languageForPath(path);
     sources.push({ path, language: kind, contents: await read(uri), options: compilerOptions(uri, kind) });
     sourcePaths.add(path);
   }
@@ -120,7 +125,8 @@ export async function collectProject(
       const child = vscode.Uri.joinPath(uri, name);
       const childPath = relative(child);
       if (type === vscode.FileType.Directory) await collect(child);
-      else if (type === vscode.FileType.File && !sourcePaths.has(childPath) && !/\.(wasm|o)$/i.test(name)) {
+      else if (type === vscode.FileType.File && !sourcePaths.has(childPath) &&
+          (headersOnly ? HEADER.test(name) : !/\.(wasm|o)$/i.test(name))) {
         files[childPath] = await read(child);
       }
     }

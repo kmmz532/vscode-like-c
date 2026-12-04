@@ -14,3 +14,9 @@ export function compilerOptions(uri: vscode.Uri, language: SourceLanguage): Comp
     debugInfo: configuration.get("debugInfo", defaults.debugInfo),
   };
 }
+
+/** プログラムの実行時間の上限（ミリ秒）。0は上限なし。入力待ちの時間は含めない。 */
+export function timeLimit(): number {
+  const seconds = vscode.workspace.getConfiguration("likec").get<number>("timeLimit", 0);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
+}

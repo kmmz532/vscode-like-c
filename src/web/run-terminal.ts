@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { TerminalIO } from "./terminal-io";
+import { charWidth, splitKeys } from "./terminal-keys";
 import type { Result } from "./worker";
 
 export function showRunTerminal(
@@ -12,6 +13,9 @@ export function showRunTerminal(
   const finished = new Promise<void>((resolve) => { finish = resolve; });
   let started = false;
   const write = (text: string) => { if (text) output.fire(text.replace(/\r?\n/g, "\r\n")); };
+  const erase = (width: number) => {
+    if (width > 0) write("\b".repeat(width) + " ".repeat(width) + "\b".repeat(width));
+  };
   let running = true;
   let line = "";
   let eof = false;
@@ -60,13 +64,14 @@ export function showRunTerminal(
       },
       handleInput(data: string) {
         if (!running || closed) return;
-        if (data === "\x03") {
+        if (data.includes("\x03")) {
           controller.abort();
           submit(null);
           return;
         }
-        if (eof || data.startsWith("\x1b")) return;
-        for (const key of data.replace(/\r\n/g, "\n")) {
+        for (const key of splitKeys(data)) {
+          if (eof) return;
+          if (key.startsWith("\x1b")) continue;
           if (key === "\r" || key === "\n") {
             const submitted = line + "\n";
             line = "";
@@ -81,10 +86,15 @@ export function showRunTerminal(
               submit(null);
               return;
             }
-          } else if (key === "\x7f" && line) {
-            line = Array.from(line).slice(0, -1).join("");
-            write("\b \b");
-          } else if (key >= " " && key !== "\x7f") {
+          } else if (key === "\x7f" || key === "\b") {
+            const chars = Array.from(line);
+            const removed = chars.pop();
+            line = chars.join("");
+            if (removed) erase(charWidth(removed));
+          } else if (key === "\x15") {
+            erase(Array.from(line).reduce((width, char) => width + charWidth(char), 0));
+            line = "";
+          } else if (key >= " ") {
             line += key;
             write(key);
           }

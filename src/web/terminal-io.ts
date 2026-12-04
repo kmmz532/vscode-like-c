@@ -7,12 +7,7 @@ export interface TerminalIO {
 
 export type RunnerMessage = Result | { type: "read" } | { type: "output"; text: string };
 
-export async function runInteractive(
-  worker: Worker,
-  input: object,
-  io: TerminalIO,
-  signal: AbortSignal,
-): Promise<Result> {
+export async function runInteractive(worker: Worker, input: object, io: TerminalIO, signal: AbortSignal, timeLimit?: number): Promise<Result> {
   signal.throwIfAborted();
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let interrupt: (() => void) | undefined;
@@ -20,7 +15,7 @@ export async function runInteractive(
   try {
     return await new Promise<Result>((resolve, reject) => {
       const watchExecution = () => {
-        timeout = setTimeout(() => reject(new Error("Execution timed out.")), 60_000);
+        if (timeLimit) timeout = setTimeout(() => reject(new Error(`Timed out after ${timeLimit / 1000} seconds.`)), timeLimit);
       };
       interrupt = () => reject(signal.reason ?? new Error("Interrupted."));
       signal.addEventListener("abort", interrupt, { once: true });

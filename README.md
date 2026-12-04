@@ -44,6 +44,7 @@ Search for **Like-C** in VS Code Settings or use `.vscode/settings.json`. In a m
 | `likec.warnings` | `default` | Warning level. Options are `default`, `all`, `extra`, and `pedantic`. |
 | `likec.warningsAsErrors` | `false` | Treat compiler warnings as errors. |
 | `likec.debugInfo` | `false` | Include debug information in the WASM output. |
+| `likec.timeLimit` | `0` | Stop a program after this many seconds. Time spent waiting for input is not counted. `0` means no limit. |
 
 Configure **Run C/C++ File** for a workspace folder by adding this to its `.vscode/settings.json`:
 
@@ -57,7 +58,7 @@ Configure **Run C/C++ File** for a workspace folder by adding this to its `.vsco
 }
 ```
 
-The editor run uses unsaved edits to project sources and headers. Wash builds use saved files. Compiler diagnostics appear in the terminal and in **Problems** when they point to a workspace file. With no project configuration, the editor runs the active file.
+The editor run uses unsaved edits to project sources and headers. Wash builds use saved files. Compiler diagnostics appear in the terminal and in **Problems** when they point to a workspace file. With no project configuration, the editor runs the active file. Running a single file (▶ or `likec main.c`) also makes header files (`.h`, `.hpp`, and similar) in the same folder and its subfolders available to `#include`.
 
 ## Limitations
 

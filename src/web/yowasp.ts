@@ -1,7 +1,10 @@
-import type { Compilation, Compiler, ProjectBuild, SourceFile } from "./compiler";
+import type { Compilation, Compiler, ProjectBuild } from "./compiler";
 import { createWorker, request, type WorkerHandle } from "./worker";
 
 type ReadAsset = (name: string) => Thenable<Uint8Array>;
+
+// 初回はLLVMの読み込みを含むため、遅い環境でも収まる長さにする。
+const COMPILE_TIMEOUT = 5 * 60_000;
 
 const assets = ["llvm.core.wasm", "llvm.core2.wasm", "llvm.core3.wasm", "llvm.core4.wasm", "llvm-resources.tar"];
 
@@ -19,7 +22,7 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
     }
   }
 
-  async function compile(source: SourceFile | ProjectBuild, signal: AbortSignal): Promise<Compilation> {
+  async function compile(source: ProjectBuild, signal: AbortSignal): Promise<Compilation> {
     signal.throwIfAborted();
     try {
       let result: Compilation | { error: string };
@@ -30,9 +33,9 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
         ]);
         signal.throwIfAborted();
         worker = createWorker(script);
-        result = await request<Compilation | { error: string }>(worker.worker, { source, resources }, signal, resources.map(([, bytes]) => bytes));
+        result = await request<Compilation | { error: string }>(worker.worker, { source, resources }, signal, COMPILE_TIMEOUT, resources.map(([, bytes]) => bytes));
       } else {
-        result = await request<Compilation | { error: string }>(worker.worker, { source }, signal);
+        result = await request<Compilation | { error: string }>(worker.worker, { source }, signal, COMPILE_TIMEOUT);
       }
       if ("error" in result) throw new Error(result.error);
       return result;
@@ -44,9 +47,6 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
   }
 
   return {
-    compile(source, signal) {
-      return enqueue(source, signal);
-    },
     build(project, signal) {
       return enqueue(project, signal);
     },
@@ -57,7 +57,7 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
     },
   };
 
-  function enqueue(source: SourceFile | ProjectBuild, signal?: AbortSignal) {
+  function enqueue(source: ProjectBuild, signal?: AbortSignal) {
       const cancellation = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
       const result = pending.then(() => compile(source, cancellation));
       pending = result.catch(() => {});

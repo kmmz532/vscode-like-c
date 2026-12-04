@@ -1,9 +1,10 @@
 import * as vscode from "vscode";
 import { saveArtifact } from "./artifact";
-import type { ProjectBuild, SourceFile, SourceLanguage } from "./compiler";
+import { parseBuildArgs } from "./build-args";
+import type { ProjectBuild } from "./compiler";
 import { buildDiagnostics } from "./diagnostics";
 import { collectObjects, collectProject, projectConfiguration } from "./project";
-import { compilerOptions } from "./settings";
+import { timeLimit } from "./settings";
 import { runInteractive, type TerminalIO } from "./terminal-io";
 import { showRunTerminal } from "./run-terminal";
 import { createYoWaspCompiler } from "./yowasp";
@@ -59,19 +60,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     try {
       const input = { wasm, argv, stdin };
       return await (io && signal
-        ? runInteractive(worker.worker, input, io, signal)
-        : request<Result>(worker.worker, input, signal));
+        ? runInteractive(worker.worker, input, io, signal, timeLimit())
+        : request<Result>(worker.worker, input, signal, timeLimit()));
     } finally {
       worker.dispose();
     }
   };
 
-  const execute = async (uri: vscode.Uri, source: SourceFile, argv: string[], stdin: string, signal?: AbortSignal, io?: TerminalIO): Promise<Result> => {
-    const path = source.language === "cpp" ? "main.cpp" : "main.c";
-    const publish = diagnostics.start(uri.toString(), new Map([[path, uri]]), signal);
+  /** 1つのソースを、同じフォルダー以下のヘッダーと一緒にビルドして実行する。 */
+  const execute = async (
+    uri: vscode.Uri,
+    argv: string[],
+    stdin: string,
+    signal?: AbortSignal,
+    io?: TerminalIO,
+    useUnsavedEdits = false,
+  ): Promise<Result> => {
     try {
-      const compiled = await compiler.compile(source, signal);
-      publish.publish(compiled.diagnostics);
+      const folder = vscode.workspace.getWorkspaceFolder(uri);
+      if (!folder) throw new Error("Source must be in a workspace folder.");
+      const project = await collectProject([uri], [], signal, { useUnsavedEdits, headersOnly: true });
+      const compiled = await compileProject(project, folder, signal);
       if ("exitCode" in compiled) {
         return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
       }
@@ -79,8 +88,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return { ...result, stderr: compiled.diagnostics + result.stderr };
     } catch (error) {
       return failure(error);
-    } finally {
-      publish.dispose();
     }
   };
 
@@ -113,11 +120,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const key = folder.uri.toString();
     if (editorRuns.has(key)) return;
     const name = document.uri.path.split("/").pop() ?? "main.c";
-    const source: SourceFile = {
-      contents: new TextEncoder().encode(document.getText()),
-      language: document.languageId,
-      options: compilerOptions(document.uri, document.languageId),
-    };
     const controller = new AbortController();
     editorRuns.set(key, controller);
     updateRunContext();
@@ -129,8 +131,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void showRunTerminal(name, async (signal, io) => {
         try {
           const configuration = projectConfiguration(folder);
-          if (!configuration) return execute(document.uri, source, [name], "", signal, io);
-          const project = await collectProject(configuration.inputs, configuration.include, signal, true);
+          if (!configuration) return execute(document.uri, [name], "", signal, io, true);
+          const project = await collectProject(configuration.inputs, configuration.include, signal, { useUnsavedEdits: true });
           const compiled = await compileProject(project, folder, signal);
           if ("exitCode" in compiled) {
             return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
@@ -166,8 +168,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
             return { stdout: interactiveUsage, stderr: "", exitCode: input ? 0 : 2 };
           }
           const uri = workspaceUri(cwd, input);
-          const source = await readSource(uri, languageForPath(input));
-          showRunTerminal(input, (runSignal, io) => execute(uri, source, [input, ...programArgs], "", runSignal, io));
+          await vscode.workspace.fs.stat(uri);
+          showRunTerminal(input, (runSignal, io) => execute(uri, [input, ...programArgs], "", runSignal, io));
           return { stdout: "", stderr: "", exitCode: 0 };
         }
         if (file === "run") {
@@ -187,37 +189,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           if (cc && args.length === 1 && args[0] === "--version") {
             return { stdout: "Like-C compiler driver (YoWASP Clang/LLD, wasm32-wasi)\n", stderr: "", exitCode: 0 };
           }
-          const inputs: string[] = [];
-          const include: string[] = [];
-          let output: string | undefined;
-          let emitObject: true | undefined;
-          let linkCpp = false;
-          for (let index = 0; index < args.length; index++) {
-            const arg = args[index];
-            if (arg === "-I" || arg === "-o") {
-              const value = args[++index];
-              if (!value) return { stdout: "", stderr: usage, exitCode: 2 };
-              if (arg === "-I") include.push(value);
-              else if (output === undefined) output = value;
-              else return { stdout: "", stderr: usage, exitCode: 2 };
-            } else if (arg.startsWith("-I") && arg.length > 2) {
-              include.push(arg.slice(2));
-            } else if (cc && arg === "-c") {
-              emitObject = true;
-            } else if (cc && arg === "--driver=c++") {
-              linkCpp = true;
-            } else if (arg.startsWith("-")) {
-              return { stdout: "", stderr: `likec: unsupported option: ${arg}\n`, exitCode: 2 };
-            } else {
-              inputs.push(arg);
-            }
-          }
-          const linking = cc && !emitObject;
-          if (!inputs.length || !output?.toLowerCase().endsWith(emitObject ? ".o" : ".wasm") ||
-              (emitObject && (inputs.length !== 1 || linkCpp || /\.o$/i.test(inputs[0]))) ||
-              (linking && (include.length || inputs.some((input) => !/\.o$/i.test(input))))) {
-            return { stdout: "", stderr: usage, exitCode: 2 };
-          }
+          const parsed = parseBuildArgs(args, cc);
+          if ("error" in parsed) return { stdout: "", stderr: parsed.error || usage, exitCode: 2 };
+          const { inputs, include, output, emitObject, link } = parsed;
           if (vscode.workspace.getConfiguration("wash").get("workspaceMount") === "readOnly") {
             throw new Error("The Wash workspace mount is read-only.");
           }
@@ -229,8 +203,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           if (!folder || vscode.workspace.getWorkspaceFolder(outputUri)?.uri.toString() !== folder.uri.toString()) {
             throw new Error("Build inputs and output must be in the same workspace folder.");
           }
-          const project = linking
-            ? await collectObjects(folder, inputUris, linkCpp ? "cpp" : "c", signal)
+          const project = link
+            ? await collectObjects(folder, inputUris, link.language, signal)
             : await collectProject(inputUris, includeUris, signal);
           project.emitObject = emitObject;
           const compiled = await compileProject(project, folder, signal);
@@ -240,22 +214,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           await saveArtifact(outputUri, compiled.wasm, signal);
           return { stdout: `Wrote ${output}\n`, stderr: compiled.diagnostics, exitCode: 0 };
         }
-        const uri = workspaceUri(cwd, file);
-        const source = await readSource(uri, languageForPath(file));
-        return await execute(uri, source, [file, ...args], stdin, signal, terminal);
+        return await execute(workspaceUri(cwd, file), [file, ...args], stdin, signal, terminal);
       } catch (error) {
         return failure(error);
       }
     },
   }));
-}
-
-async function readSource(uri: vscode.Uri, language: SourceLanguage): Promise<SourceFile> {
-  return { contents: await vscode.workspace.fs.readFile(uri), language, options: compilerOptions(uri, language) };
-}
-
-function languageForPath(file: string): SourceLanguage {
-  return /\.(cc|cpp|cxx|c\+\+|cp)$/i.test(file) || file.endsWith(".C") ? "cpp" : "c";
 }
 
 function workspaceUri(cwd: string, file: string, allowFolderRoot = false): vscode.Uri {
