@@ -6,7 +6,40 @@ function language(path: string): SourceLanguage {
   return /\.(cc|cpp|cxx|c\+\+|cp)$/i.test(path) || path.endsWith(".C") ? "cpp" : "c";
 }
 
-export async function collectProject(inputs: vscode.Uri[], include: vscode.Uri[], signal?: AbortSignal): Promise<ProjectBuild> {
+export function projectConfiguration(folder: vscode.WorkspaceFolder) {
+  const project = vscode.workspace.getConfiguration("likec", folder.uri).get<Record<string, unknown> | null>("project");
+  if (project == null) return undefined;
+  if (typeof project !== "object" || Array.isArray(project)) throw new Error("likec.project must be an object.");
+
+  function strings(value: unknown, key: string): string[] {
+    if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+      throw new Error(`likec.project.${key} must be an array of strings.`);
+    }
+    return value;
+  }
+  function paths(values: string[], key: string): vscode.Uri[] {
+    return values.map((path) => {
+      if (!path.trim() || /^(?:[\\/]|[a-z]:)/i.test(path) || path.includes("\\")) {
+        throw new Error(`likec.project.${key} requires a relative workspace path: ${path}`);
+      }
+      return vscode.Uri.joinPath(folder.uri, path);
+    });
+  }
+  const sources = strings(project.sources, "sources");
+  if (!sources.length) throw new Error("likec.project.sources must contain at least one source.");
+  return {
+    inputs: paths(sources, "sources"),
+    include: paths(strings(project.includeDirectories ?? [], "includeDirectories"), "includeDirectories"),
+    args: strings(project.args ?? [], "args"),
+  };
+}
+
+export async function collectProject(
+  inputs: vscode.Uri[],
+  include: vscode.Uri[],
+  signal?: AbortSignal,
+  useUnsavedEdits = false,
+): Promise<ProjectBuild> {
   const folder = vscode.workspace.getWorkspaceFolder(inputs[0]);
   if (!folder) throw new Error("Source must be in a workspace folder.");
   const base = folder.uri.path.endsWith("/") ? folder.uri.path : folder.uri.path + "/";
@@ -17,6 +50,20 @@ export async function collectProject(inputs: vscode.Uri[], include: vscode.Uri[]
     }
     return uri.path === folder!.uri.path ? "" : uri.path.slice(base.length);
   }
+  const edits = new Map(useUnsavedEdits
+    ? vscode.workspace.textDocuments.filter((doc) => doc.isDirty && !doc.isUntitled)
+      .map((doc) => [doc.uri.toString(), doc.getText()] as const)
+    : []);
+  let total = 0;
+  let entriesSeen = 0;
+  async function read(uri: vscode.Uri): Promise<Uint8Array> {
+    signal?.throwIfAborted();
+    const edit = edits.get(uri.toString());
+    const bytes = edit === undefined ? await vscode.workspace.fs.readFile(uri) : new TextEncoder().encode(edit);
+    total += bytes.byteLength;
+    if (total > 32 * 1024 * 1024) throw new Error("Project inputs exceed 32 MiB.");
+    return bytes;
+  }
   const sources: ProjectSource[] = [];
   const sourcePaths = new Set<string>();
   for (const uri of inputs) {
@@ -26,29 +73,28 @@ export async function collectProject(inputs: vscode.Uri[], include: vscode.Uri[]
     const stat = await vscode.workspace.fs.stat(uri);
     if (stat.type !== vscode.FileType.File) throw new Error(`Source must be a regular file: ${uri.path}`);
     const kind = language(path);
-    sources.push({ path, language: kind, contents: await vscode.workspace.fs.readFile(uri), options: compilerOptions(uri, kind) });
+    sources.push({ path, language: kind, contents: await read(uri), options: compilerOptions(uri, kind) });
     sourcePaths.add(path);
   }
   const files: Record<string, Uint8Array> = Object.create(null);
   const visited = new Set<string>();
-  let total = 0;
   async function collect(uri: vscode.Uri): Promise<void> {
     signal?.throwIfAborted();
     const path = relative(uri);
     if (visited.has(path)) return;
     visited.add(path);
-    if (visited.size > 20000) throw new Error("Project contains too many files.");
+    const stat = await vscode.workspace.fs.stat(uri);
+    if (stat.type !== vscode.FileType.Directory) throw new Error(`Include path must be a directory: ${uri.path}`);
     const entries = await vscode.workspace.fs.readDirectory(uri);
+    entriesSeen += entries.length;
+    if (entriesSeen > 20000) throw new Error("Project contains too many files.");
     for (const [name, type] of entries) {
       if ([".git", "node_modules", ".vscode-test-web"].includes(name)) continue;
       const child = vscode.Uri.joinPath(uri, name);
       const childPath = relative(child);
       if (type === vscode.FileType.Directory) await collect(child);
       else if (type === vscode.FileType.File && !sourcePaths.has(childPath) && !/\.(wasm|o)$/i.test(name)) {
-        const bytes = await vscode.workspace.fs.readFile(child);
-        total += bytes.byteLength;
-        if (total > 32 * 1024 * 1024) throw new Error("Project inputs exceed 32 MiB.");
-        files[childPath] = bytes;
+        files[childPath] = await read(child);
       }
     }
   }

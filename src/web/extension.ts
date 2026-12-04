@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import { saveArtifact } from "./artifact";
-import type { SourceFile, SourceLanguage } from "./compiler";
-import { collectProject } from "./project";
+import type { ProjectBuild, SourceFile, SourceLanguage } from "./compiler";
+import { buildDiagnostics } from "./diagnostics";
+import { collectProject, projectConfiguration } from "./project";
 import { compilerOptions } from "./settings";
 import { runInteractive, type TerminalIO } from "./terminal-io";
 import { showRunTerminal } from "./run-terminal";
@@ -33,7 +34,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const asset = (name: string) => vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist/web", name));
   const compiler = createYoWaspCompiler(asset);
-  context.subscriptions.push(compiler);
+  const problems = vscode.languages.createDiagnosticCollection("likec");
+  const diagnostics = buildDiagnostics(problems);
+  context.subscriptions.push(compiler, problems);
+  async function compileProject(project: ProjectBuild, folder: vscode.WorkspaceFolder, signal?: AbortSignal) {
+    const files = new Map([...project.sources.map((source) => source.path), ...Object.keys(project.files)]
+      .map((path) => [path, vscode.Uri.joinPath(folder.uri, path)]));
+    const publish = diagnostics.start(folder.uri.toString(), files, signal);
+    try {
+      const compiled = await compiler.build(project, signal);
+      publish.publish(compiled.diagnostics);
+      return compiled;
+    } finally {
+      publish.dispose();
+    }
+  }
   const runWasm = async (wasm: Uint8Array, argv: string[], stdin: string, signal?: AbortSignal, io?: TerminalIO): Promise<Result> => {
     const script = await asset("runner.js");
     signal?.throwIfAborted();
@@ -48,9 +63,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   };
 
-  const execute = async (source: SourceFile, argv: string[], stdin: string, signal?: AbortSignal, io?: TerminalIO): Promise<Result> => {
+  const execute = async (uri: vscode.Uri, source: SourceFile, argv: string[], stdin: string, signal?: AbortSignal, io?: TerminalIO): Promise<Result> => {
+    const path = source.language === "cpp" ? "main.cpp" : "main.c";
+    const publish = diagnostics.start(uri.toString(), new Map([[path, uri]]), signal);
     try {
       const compiled = await compiler.compile(source, signal);
+      publish.publish(compiled.diagnostics);
       if ("exitCode" in compiled) {
         return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
       }
@@ -58,6 +76,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       return { ...result, stderr: compiled.diagnostics + result.stderr };
     } catch (error) {
       return failure(error);
+    } finally {
+      publish.dispose();
     }
   };
 
@@ -103,7 +123,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       updateRunContext();
     };
     try {
-      void showRunTerminal(name, (signal, io) => execute(source, [name], "", signal, io), controller).then(complete);
+      void showRunTerminal(name, async (signal, io) => {
+        try {
+          const configuration = projectConfiguration(folder);
+          if (!configuration) return execute(document.uri, source, [name], "", signal, io);
+          const project = await collectProject(configuration.inputs, configuration.include, signal, true);
+          const compiled = await compileProject(project, folder, signal);
+          if ("exitCode" in compiled) {
+            return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
+          }
+          const result = await runWasm(compiled.wasm, [project.sources[0].path, ...configuration.args], "", signal, io);
+          return { ...result, stderr: compiled.diagnostics + result.stderr };
+        } catch (error) {
+          return failure(error);
+        }
+      }, controller).then(complete);
     } catch (error) {
       complete();
       throw error;
@@ -123,8 +157,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           if (!input || input === "--help") {
             return { stdout: interactiveUsage, stderr: "", exitCode: input ? 0 : 2 };
           }
-          const source = await readSource(workspaceUri(cwd, input), languageForPath(input));
-          showRunTerminal(input, (runSignal, io) => execute(source, [input, ...programArgs], "", runSignal, io));
+          const uri = workspaceUri(cwd, input);
+          const source = await readSource(uri, languageForPath(input));
+          showRunTerminal(input, (runSignal, io) => execute(uri, source, [input, ...programArgs], "", runSignal, io));
           return { stdout: "", stderr: "", exitCode: 0 };
         }
         if (file === "run") {
@@ -167,15 +202,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           if (inputUris.some((uri) => uri.toString() === outputUri.toString())) throw new Error("Use a different output file.");
           const includeUris = include.map((dir) => workspaceUri(cwd, dir, true));
           const project = await collectProject(inputUris, includeUris, signal);
-          const compiled = await compiler.build(project, signal);
+          const compiled = await compileProject(project, vscode.workspace.getWorkspaceFolder(inputUris[0])!, signal);
           if ("exitCode" in compiled) {
             return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
           }
           await saveArtifact(outputUri, compiled.wasm, signal);
           return { stdout: `Wrote ${output}\n`, stderr: compiled.diagnostics, exitCode: 0 };
         }
-        const source = await readSource(workspaceUri(cwd, file), languageForPath(file));
-        return await execute(source, [file, ...args], stdin, signal, terminal);
+        const uri = workspaceUri(cwd, file);
+        const source = await readSource(uri, languageForPath(file));
+        return await execute(uri, source, [file, ...args], stdin, signal, terminal);
       } catch (error) {
         return failure(error);
       }

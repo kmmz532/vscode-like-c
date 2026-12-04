@@ -14,7 +14,7 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
   try {
     const project = "sources" in data.source ? data.source : undefined;
     const sources = project?.sources ?? [{ ...data.source as SourceFile, path: (data.source as SourceFile).language === "cpp" ? "main.cpp" : "main.c" }];
-    let files: Tree = {};
+    let files: Tree = Object.create(null);
     if (project) {
       for (const [path, contents] of Object.entries(project.files)) addFile(files, path, contents);
       for (const source of sources) addFile(files, source.path, source.contents);
@@ -81,13 +81,12 @@ function compilerFlags(options: NonNullable<SourceFile["options"]>, cpp: boolean
 function addFile(tree: Tree, path: string, contents: Uint8Array): void {
   const parts = path.split("/");
   const name = parts.pop();
-  if (!name || parts.some((part) => !part || part === "." || part === "..")) {
+  if (!name || name === "." || name === ".." || parts.some((part) => !part || part === "." || part === "..")) {
     throw new Error(`Invalid project path: ${path}`);
   }
   let directory = tree;
   for (const part of parts) {
-    const existing = directory[part];
-    if (existing === undefined) directory[part] = {};
+    if (directory[part] === undefined) directory[part] = Object.create(null);
     const next = directory[part];
     if (typeof next !== "object" || next instanceof Uint8Array) throw new Error(`Conflicting project path: ${path}`);
     directory = next;

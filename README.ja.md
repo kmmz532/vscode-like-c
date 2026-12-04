@@ -21,7 +21,7 @@ Like-Cは [vscode-wash](https://github.com/kmmz532/vscode-wash)（`kmmz1127.vsco
 | `likec main.c hello` | コンパイルして実行し、`hello` をプログラム引数として渡す。 |
 | `echo 50 \| likec main.c` | パイプから標準入力を渡す。ファイルからのリダイレクトも利用できる。 |
 | `likec --interactive main.c` | 対話入力用のLike-Cターミナルを別に開く。 |
-| `likec build main.cpp -o main.wasm` | WASI向けの成果物をワークスペースに保存する。成功時は同名の出力を上書きする。 |
+| `likec build src/main.c src/helper.cpp -I include -o app.wasm` | 複数のソースをコンパイル・リンクし、WASI成果物として保存する。保存先には新しいファイル名を指定する。 |
 | `likec run main.wasm` | 保存済みWASMを再コンパイルせずに実行する。 |
 
 `likec main.c` を単独で実行すると同じWashターミナルで入力できます。パイプやリダイレクトが指定された場合は、その入力元を使います。
@@ -38,6 +38,20 @@ VS Codeの設定で **Like-C** を検索するか、`.vscode/settings.json` を�
 | `likec.warnings` | `default` | 警告レベル。`default`、`all`、`extra`、`pedantic` を選べる。 |
 | `likec.warningsAsErrors` | `false` | 警告をエラーとして扱う。 |
 | `likec.debugInfo` | `false` | 保存したWASMにデバッグ情報を含める。 |
+
+フォルダー全体を ▶ で実行するには、対象フォルダーの `.vscode/settings.json` に構成を追加します。
+
+```json
+{
+  "likec.project": {
+    "sources": ["src/main.c", "src/helper.cpp"],
+    "includeDirectories": ["include"],
+    "args": ["hello"]
+  }
+}
+```
+
+▶ は構成内のソースやヘッダーの未保存編集を使います。Washのビルドは保存済みファイルを使います。コンパイラの診断はターミナルに表示され、ワークスペース内のファイルを指す診断は「問題」にも表示されます。構成を指定しない場合は、▶ で開いているファイルを実行できます。
 
 ## 制約
 

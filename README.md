@@ -21,7 +21,7 @@ The editor runs the current buffer, including unsaved edits to an existing works
 | `likec main.c hello` | Compile and run a C or C++ source file, passing `hello` as a program argument. |
 | `echo 50 \| likec main.c` | Pass input from a pipe. File redirection also works. |
 | `likec --interactive main.c` | Open a separate Like-C terminal for interactive input. |
-| `likec build main.cpp -o main.wasm` | Build a WASI executable and save it in the workspace. A successful build replaces an existing output file. |
+| `likec build src/main.c src/helper.cpp -I include -o app.wasm` | Compile and link multiple sources into a WASI executable. Choose a new output filename for each saved build. |
 | `likec run main.wasm` | Run a saved WASI executable without compiling again. |
 
 A direct `likec main.c` command can read from the same Wash terminal. If a pipe or redirection supplies standard input, the program reads from that source.
@@ -39,9 +39,22 @@ Search for **Like-C** in VS Code Settings or use `.vscode/settings.json`. In a m
 | `likec.warningsAsErrors` | `false` | Treat compiler warnings as errors. |
 | `likec.debugInfo` | `false` | Include debug information in the WASM output. |
 
+Configure **Run C/C++ File** for a workspace folder by adding this to its `.vscode/settings.json`:
+
+```json
+{
+  "likec.project": {
+    "sources": ["src/main.c", "src/helper.cpp"],
+    "includeDirectories": ["include"],
+    "args": ["hello"]
+  }
+}
+```
+
+The editor run uses unsaved edits to project sources and headers. Wash builds use saved files. Compiler diagnostics appear in the terminal and in **Problems** when they point to a workspace file. With no project configuration, the editor runs the active file.
+
 ## Limitations
 
-- Currently builds one source file at a time. Multiple source files and workspace headers are tracked in [TASK.md](TASK.md).
 - Interactive input requires WebAssembly JavaScript Promise Integration (JSPI). Piped or redirected input works without it.
 - The current WASI toolchain builds C++ without exception support.
 - The compiler assets total about 104 MB before compression and are loaded on the first compilation.

@@ -173,6 +173,43 @@ export async function run(): Promise<void> {
     await checkEditorStop(file, "First: ");
     await checkEditorRun(file, "Editor: 52");
     await checkEditorRun(cppFile, "C++: 53");
+    const main = vscode.Uri.joinPath(projectDir, "src", "main.c");
+    const header = vscode.Uri.joinPath(projectDir, "include", "nested", "value.h");
+    const projectSetting = config.inspect("project")?.workspaceValue;
+    const changeDocument = async (uri: vscode.Uri, text: string) => {
+      const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri));
+      if (!await editor.edit((edits) => edits.replace(new vscode.Range(0, 0, editor.document.lineCount, 0), text))) {
+        throw new Error(`Could not edit ${uri.path}.`);
+      }
+      return editor.document;
+    };
+    const dirtyDocuments: vscode.TextDocument[] = [];
+    try {
+      await config.update("project", {
+        sources: [`${projectName}/src/main.c`, `${projectName}/src/helper.cpp`],
+        includeDirectories: [`${projectName}/include`],
+        args: ["Project"],
+      }, vscode.ConfigurationTarget.Workspace);
+      dirtyDocuments.push(await changeDocument(header, '#include "missing.h"\n#define VALUE 42\n'));
+      dirtyDocuments.push(await changeDocument(main,
+        '#include <stdio.h>\n#include "answer.h"\nint answer(void); int main(int argc, char **argv) { if (argc != 2 || answer() + 1 != ANSWER) return 1; puts(argv[1]); return 0; }'));
+      await checkEditorRun(main, "'missing.h' file not found", undefined, 1);
+      const problem = vscode.languages.getDiagnostics(header).find((item) => item.source === "Like-C");
+      if (!problem || problem.range.start.line !== 0 || problem.range.start.character !== 9) {
+        throw new Error(`Missing or incorrect header diagnostic: ${JSON.stringify(problem)}`);
+      }
+      await changeDocument(header, "#define VALUE 43\n");
+      await checkEditorRun(main, "Project");
+      if (vscode.languages.getDiagnostics(header).some((item) => item.source === "Like-C")) {
+        throw new Error("Rebuilding did not clear the header diagnostic.");
+      }
+    } finally {
+      await config.update("project", projectSetting, vscode.ConfigurationTarget.Workspace);
+      for (const doc of dirtyDocuments) {
+        await vscode.window.showTextDocument(doc);
+        await vscode.commands.executeCommand("workbench.action.files.revert");
+      }
+    }
     if (!terminal) throw new Error("Wash terminal was not opened.");
     const washPty = (terminal.creationOptions as vscode.ExtensionTerminalOptions).pty;
     await checkEditorRun(file, "Editor: 52", () => {
@@ -209,6 +246,19 @@ export async function run(): Promise<void> {
       if ("exitCode" in project || !WebAssembly.validate(project.wasm)) {
         throw new Error(`Mixed C/C++ build failed: ${project.diagnostics}`);
       }
+      for (const language of ["c", "cpp"] as const) {
+        const result = await projectCompiler.build({
+          sources: [
+            { path: `main.${language}`, language, contents: encode('int answer(void); int main(void) { return answer() != 42; }') },
+            { path: `helper.${language}`, language, contents: encode("int answer(void) { return 42; }") },
+          ],
+          files: {},
+          includeDirectories: [],
+        });
+        if ("exitCode" in result || !WebAssembly.validate(result.wasm)) {
+          throw new Error(`Multi-source ${language} build failed: ${result.diagnostics}`);
+        }
+      }
     } finally {
       projectCompiler.dispose();
     }
@@ -236,6 +286,7 @@ async function checkEditorRun(
   file: vscode.Uri,
   expected: string,
   launch = (): Thenable<unknown> | void => vscode.commands.executeCommand("likec.runActiveFile"),
+  exitCode = 0,
 ): Promise<void> {
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
   let terminal: vscode.Terminal | undefined;
@@ -266,7 +317,7 @@ async function checkEditorRun(
             pty.handleInput?.("53\r");
           }
           if (!data.includes("Exit code:")) return;
-          if (output.includes(expected + "\r\n") && data.includes("Exit code: 0")) resolve();
+          if (output.includes(expected + "\r\n") && data.includes(`Exit code: ${exitCode}\r\n`)) resolve();
           else reject(new Error(`Editor run failed: ${output}`));
         });
       });
