@@ -4,6 +4,11 @@
 
 VSCode for WebでC/C++をコンパイル・実行する拡張機能です。エディターの実行ボタンとWashターミナルから使えます。ローカルのC/C++コンパイラをインストールする必要はありません。
 
+- https://marketplace.visualstudio.com/items?itemName=kmmz1127.vscode-like-c
+- https://open-vsx.org/extension/kmmz1127/vscode-like-c
+
+<img width="1074" height="861" alt="image" src="https://github.com/user-attachments/assets/33b3df17-4ece-43ed-95d9-aa2c6f6fdaf8" />
+
 ## 使い方
 
 Like-Cは [vscode-wash](https://github.com/kmmz532/vscode-wash)（`kmmz1127.vscode-wash`）を使用します。初回リリースを準備中です。手元で試す場合は、[開発環境での起動](#開発環境での起動)で両方の拡張機能を起動してください。
