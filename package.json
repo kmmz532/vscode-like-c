@@ -33,7 +33,7 @@
   "scripts": {
     "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap && node scripts/build-runner.mjs",
     "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
-    "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
+    "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-workspace",
     "typecheck": "tsc --noEmit",
     "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash sample",
     "vscode:prepublish": "npm run build",
