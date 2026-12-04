@@ -167,11 +167,11 @@ export async function run(): Promise<void> {
       const encode = (value: string) => new TextEncoder().encode(value);
       const project = await projectCompiler.build({
         sources: [
-          { path: "main.c", language: "c", contents: encode('#include "answer.h"\nint answer(void); int main(void) { return answer() != ANSWER; }') },
-          { path: "helper.cpp", language: "cpp", contents: encode('extern "C" int answer(void) { return 42; }') },
+          { path: "src/main.c", language: "c", contents: encode('#include "answer.h"\nint answer(void); int main(void) { return answer() != ANSWER; }') },
+          { path: "src/helper.cpp", language: "cpp", contents: encode('extern "C" int answer(void) { return 42; }') },
         ],
-        files: { "answer.h": encode("#define ANSWER 42\n") },
-        includeDirectories: ["."],
+        files: { "include/answer.h": encode('#include "nested/value.h"\n#define ANSWER VALUE\n'), "include/nested/value.h": encode("#define VALUE 42\n") },
+        includeDirectories: ["include"],
       });
       if ("exitCode" in project || !WebAssembly.validate(project.wasm)) {
         throw new Error(`Mixed C/C++ build failed: ${project.diagnostics}`);
