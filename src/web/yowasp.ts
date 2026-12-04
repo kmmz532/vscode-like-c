@@ -10,14 +10,23 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
   let pending: Promise<unknown> = Promise.resolve();
   const lifetime = new AbortController();
 
+  async function load(name: string): Promise<Uint8Array> {
+    try {
+      return await readAsset(name);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not load Like-C compiler asset '${name}': ${reason}`);
+    }
+  }
+
   async function compile(source: SourceFile | ProjectBuild, signal: AbortSignal): Promise<Compilation> {
     signal.throwIfAborted();
     try {
       let result: Compilation | { error: string };
       if (!worker) {
         const [script, resources] = await Promise.all([
-          readAsset("compiler.js"),
-          Promise.all(assets.map(async (name) => [name, Uint8Array.from(await readAsset(name)).buffer] as const)),
+          load("compiler.js"),
+          Promise.all(assets.map(async (name) => [name, Uint8Array.from(await load(name)).buffer] as const)),
         ]);
         signal.throwIfAborted();
         worker = createWorker(script);

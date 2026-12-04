@@ -6,9 +6,25 @@ export async function run(): Promise<void> {
   const likeC = vscode.extensions.all.find((extension) => extension.packageJSON.name === "vscode-like-c");
   if (!likeC) throw new Error("Like-C was not loaded.");
   await likeC.activate();
+  const wash = vscode.extensions.getExtension<{ registerAlias?: unknown }>("kmmz1127.vscode-wash");
+  if (!(await wash?.activate())?.registerAlias) throw new Error("Wash alias registration API was not loaded.");
 
   const folder = vscode.workspace.workspaceFolders?.[0];
   if (!folder) throw new Error("The test needs a mounted workspace.");
+  const unavailableCompiler = createYoWaspCompiler(async (asset) => {
+    if (asset === "llvm-resources.tar") throw new Error("Missing archive");
+    return new Uint8Array();
+  });
+  try {
+    await unavailableCompiler.compile({ language: "c", contents: new Uint8Array() });
+    throw new Error("Compilation unexpectedly loaded the missing compiler asset.");
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("Could not load Like-C compiler asset 'llvm-resources.tar'")) {
+      throw error;
+    }
+  } finally {
+    unavailableCompiler.dispose();
+  }
   const name = `likec-test-${Date.now()}.c`;
   const file = vscode.Uri.joinPath(folder.uri, name);
   const outputName = name.replace(/\.c$/, ".wasm");
@@ -114,6 +130,8 @@ export async function run(): Promise<void> {
           { command: `likec cc -c ${projectName}/src/helper.cpp -o ${projectName}/helper.o`, expected: "Wrote " },
           { command: `likec cc --driver=c++ ${projectName}/main.o ${projectName}/helper.o -o ${projectName}/linked.wasm`, expected: "Wrote " },
           { command: `likec run ${projectName}/linked.wasm; echo LINK:$?`, expected: "\r\nLINK:0\r\n" },
+          { command: "gcc --version", expected: "YoWASP Clang/LLD, wasm32-wasi" },
+          { command: "unalias gcc; gcc --version", expected: "gcc: command not found" },
         ];
         let step = -1;
         let sent = 0;
@@ -153,6 +171,7 @@ export async function run(): Promise<void> {
       });
     });
     await Promise.all([executed, vscode.commands.executeCommand("wash.openTerminal")]);
+    await checkDisabledAlias();
     if (!output.includes("BUILD:1")) throw new Error("Failed build returned success.");
     const before = await originalArtifact;
     const after = await vscode.workspace.fs.readFile(artifact);
@@ -302,6 +321,44 @@ export async function run(): Promise<void> {
         if (!(error instanceof vscode.FileSystemError) || error.code !== "FileNotFound") throw error;
       }
     }
+  }
+}
+
+async function checkDisabledAlias(): Promise<void> {
+  const config = vscode.workspace.getConfiguration("likec");
+  const previous = config.inspect("gccAlias")?.globalValue;
+  let terminal: vscode.Terminal | undefined;
+  let opened: vscode.Disposable | undefined;
+  let listener: vscode.Disposable | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await config.update("gccAlias", false, vscode.ConfigurationTarget.Global);
+    const result = new Promise<void>((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("Could not verify the disabled gcc alias.")), 10_000);
+      opened = vscode.window.onDidOpenTerminal((candidate) => {
+        if (candidate.name !== "Wash") return;
+        terminal = candidate;
+        opened?.dispose();
+        const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
+        let submitted = false;
+        listener = pty.onDidWrite((text) => {
+          if (!submitted && text.endsWith("$ ")) {
+            submitted = true;
+            pty.handleInput?.("gcc --version");
+            pty.handleInput?.("\r");
+          }
+          if (text.includes("gcc: command not found")) resolve();
+          if (text.includes("YoWASP Clang/LLD")) reject(new Error("Wash registered gcc with likec.gccAlias disabled."));
+        });
+      });
+    });
+    await Promise.all([result, vscode.commands.executeCommand("wash.openTerminal")]);
+  } finally {
+    clearTimeout(timer);
+    opened?.dispose();
+    listener?.dispose();
+    terminal?.dispose();
+    await config.update("gccAlias", previous, vscode.ConfigurationTarget.Global);
   }
 }
 

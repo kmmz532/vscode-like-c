@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Like-Cのソースと生成コード | リポジトリのMITライセンス | 配布物に `LICENSE` を含める。 |
 | `@bjorn3/browser_wasi_shim@0.4.2` | npm配布物に `LICENSE-MIT` と `LICENSE-APACHE` がある | 両方の本文を `THIRD_PARTY_NOTICES` に収録済み。VSIX同梱を確認する。 |
-| `@yowasp/clang@22.0.0-git20695-13` のJavaScriptとWASM | npmマニフェストは `ISC`、同じパッケージのREADMEはApache 2.0を案内している。npm配布物のルートにライセンス本文はない。 | 公開パッケージに対応する正確な上流リビジョンと、JavaScriptバンドルに含まれる依存の帰属を確認し、適用される本文と通知を収録する。 |
-| `llvm-resources.tar` 内のClangヘッダー、C/C++標準ライブラリ、WASI資材 | アーカイブ内に `libc.a` と `libc++.a` がある。npm公開メタデータに `gitHead` がなく、対象リビジョンを確定できていない。 | [LLVMのライセンス](https://github.com/llvm/llvm-project/blob/main/LICENSE.TXT) と [wasi-libcのライセンス](https://github.com/WebAssembly/wasi-libc/blob/main/LICENSE) を出発点にし、今回ビルドされたリビジョンに対応するライセンス本文と帰属表示を確定する。 |
+| `@yowasp/clang@22.0.0-git20695-13` のJavaScriptとWASM | `clang --version` がLLVMリビジョン `a8982d303` を報告する。YoWASPのビルド定義 `36ccffb` は同じLLVMを参照し、npmパッケージと一致するバージョンのYoWASP runtimeとjcoを指定している。 | ラッパー、LLVM、YoWASP runtime、jcoの本文を `licenses/` に収録した。 |
+| `llvm-resources.tar` 内のClangヘッダー、C/C++標準ライブラリ、WASI資材 | YoWASPのビルド定義はWASI SDK 32とwasi-libc `2fc32bc8` を参照する。SDK 32も同じwasi-libcを使用する。 | SDK、wasi-libcと派生コードのライセンスと通知を `licenses/` に収録した。 |
 
-依存のnpmバージョンとアーカイブの整合性ハッシュは `package-lock.json` で追跡する。[YoWASPの上流リポジトリ](https://github.com/YoWASP/clang) にあるライセンス表記と、npmマニフェストだけの情報を区別して扱う。この確認が済むまで、Like-Cの配布ライセンスのタスクは未完了とする。
+公開npmマニフェストは `ISC` を記載しており、`gitHead` を含まない。ラッパーにはビルド定義のApache 2.0を記載し、同梱ランタイムにはnpm配布物に付属するISC本文を使った。npmアーカイブの整合性ハッシュは `package-lock.json` で追跡する。[YoWASPのビルド定義](https://codeberg.org/YoWASP/clang/src/commit/36ccffbca647c590fe607a5221cfd8a9b0127aa4) · [WASI SDK 32](https://github.com/WebAssembly/wasi-sdk/tree/wasi-sdk-32)

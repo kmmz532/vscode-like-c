@@ -28,6 +28,8 @@ Like-Cは [vscode-wash](https://github.com/kmmz532/vscode-wash)（`kmmz1127.vsco
 
 [サンプルのMakefile](sample/Makefile) には、Cソース2ファイルをビルドするコマンドがあります。レシピ内のコマンドはWashから実行できます。同じ出力名で再ビルドする場合は、先にクリーンアップのレシピを実行します。
 
+別名登録APIに対応したWashでは、`gcc` が未使用の場合に `likec cc` の別名として登録されます。`unalias gcc` で現在の端末から解除できます。`likec.gccAlias` を `false` にすると新規端末で無効になります。
+
 `likec main.c` を単独で実行すると同じWashターミナルで入力できます。パイプやリダイレクトが指定された場合は、その入力元を使います。
 
 ## 設定

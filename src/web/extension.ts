@@ -24,6 +24,7 @@ interface CommandContext {
 }
 
 interface WashApi {
+  registerAlias?(name: string, expansion: () => string | undefined): vscode.Disposable;
   registerCommand(command: {
     name: string;
     run(args: string[], context: CommandContext): Promise<Result>;
@@ -147,6 +148,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }));
 
   const api = await wash.activate();
+  if (api.registerAlias) {
+    context.subscriptions.push(api.registerAlias("gcc", () =>
+      vscode.workspace.getConfiguration("likec").get("gccAlias", true) ? "likec cc" : undefined,
+    ));
+  }
   context.subscriptions.push(api.registerCommand({
     name: "likec",
     async run([file, ...args], { cwd, stdin, signal, terminal }) {

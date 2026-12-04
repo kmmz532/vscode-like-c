@@ -30,6 +30,8 @@ A direct `likec main.c` command can read from the same Wash terminal. If a pipe 
 
 [The sample Makefile](sample/Makefile) shows the compiler commands for a two-source C build. Run its recipes from the Wash terminal to try them. To repeat the build with the same output names, run the cleanup recipe first.
 
+Wash offers `gcc` as an alias for `likec cc` when the alias registration API is available and the name is free. Run `unalias gcc` to remove it from the current terminal, or set `likec.gccAlias` to `false` for new terminals.
+
 ## Settings
 
 Search for **Like-C** in VS Code Settings or use `.vscode/settings.json`. In a multi-root workspace, settings are resolved for the folder containing the source file.

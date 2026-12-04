@@ -10,6 +10,23 @@
     "vscode": "^1.90.0"
   },
   "browser": "./dist/web/extension.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kmmz532/vscode-like-c.git"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "README.ja.md",
+    "THIRD_PARTY_NOTICES",
+    "licenses/",
+    "sample/",
+    "dist/web/extension.js",
+    "dist/web/compiler.js",
+    "dist/web/runner.js",
+    "dist/web/llvm.core*.wasm",
+    "dist/web/llvm-resources.tar"
+  ],
   "activationEvents": [
     "*"
   ],
@@ -18,7 +35,8 @@
     "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
     "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
     "typecheck": "tsc --noEmit",
-    "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash ."
+    "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash .",
+    "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
@@ -79,6 +97,12 @@
             "args": { "type": "array", "items": { "type": "string" } }
           },
           "additionalProperties": false
+        },
+        "likec.gccAlias": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Offer gcc as an alias for likec cc in new Wash terminals when gcc is available for registration."
         },
         "likec.cStandard": {
           "type": "string",
