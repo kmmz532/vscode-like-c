@@ -502,9 +502,7 @@ async function checkEditorStop(file: vscode.Uri, when: string): Promise<void> {
           output += chunk;
           if (!stopping && output.includes(when)) {
             stopping = true;
-            void vscode.commands.executeCommand("likec.runActiveFile")
-              .then(() => vscode.commands.executeCommand("likec.stopRun"))
-              .then(undefined, reject);
+            void vscode.commands.executeCommand("likec.stopRun").then(undefined, reject);
           }
           if (output.includes("Interrupted.")) resolve();
           else if (output.includes("Exit code:")) reject(new Error(`Run finished instead of stopping: ${output}`));
