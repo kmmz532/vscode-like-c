@@ -1,4 +1,4 @@
-import type { Compilation, Compiler, SourceFile } from "./compiler";
+import type { Compilation, Compiler, ProjectBuild, SourceFile } from "./compiler";
 import { createWorker, request, type WorkerHandle } from "./worker";
 
 type ReadAsset = (name: string) => Thenable<Uint8Array>;
@@ -10,7 +10,7 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
   let pending: Promise<unknown> = Promise.resolve();
   const lifetime = new AbortController();
 
-  async function compile(source: SourceFile, signal: AbortSignal): Promise<Compilation> {
+  async function compile(source: SourceFile | ProjectBuild, signal: AbortSignal): Promise<Compilation> {
     signal.throwIfAborted();
     try {
       let result: Compilation | { error: string };
@@ -36,10 +36,10 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
 
   return {
     compile(source, signal) {
-      const cancellation = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
-      const result = pending.then(() => compile(source, cancellation));
-      pending = result.catch(() => {});
-      return result;
+      return enqueue(source, signal);
+    },
+    build(project, signal) {
+      return enqueue(project, signal);
     },
     dispose() {
       lifetime.abort();
@@ -47,4 +47,11 @@ export function createYoWaspCompiler(readAsset: ReadAsset): Compiler {
       worker = undefined;
     },
   };
+
+  function enqueue(source: SourceFile | ProjectBuild, signal?: AbortSignal) {
+      const cancellation = signal ? AbortSignal.any([lifetime.signal, signal]) : lifetime.signal;
+      const result = pending.then(() => compile(source, cancellation));
+      pending = result.catch(() => {});
+      return result;
+  }
 }

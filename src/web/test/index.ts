@@ -160,6 +160,25 @@ export async function run(): Promise<void> {
     } finally {
       legacyCompiler.dispose();
     }
+    const projectCompiler = createYoWaspCompiler((name) =>
+      vscode.workspace.fs.readFile(vscode.Uri.joinPath(likeC.extensionUri, "dist/web", name))
+    );
+    try {
+      const encode = (value: string) => new TextEncoder().encode(value);
+      const project = await projectCompiler.build({
+        sources: [
+          { path: "main.c", language: "c", contents: encode('#include "answer.h"\nint answer(void); int main(void) { return answer() != ANSWER; }') },
+          { path: "helper.cpp", language: "cpp", contents: encode('extern "C" int answer(void) { return 42; }') },
+        ],
+        files: { "answer.h": encode("#define ANSWER 42\n") },
+        includeDirectories: ["."],
+      });
+      if ("exitCode" in project || !WebAssembly.validate(project.wasm)) {
+        throw new Error(`Mixed C/C++ build failed: ${project.diagnostics}`);
+      }
+    } finally {
+      projectCompiler.dispose();
+    }
     console.log("LIKE_C_WEB_OK");
   } finally {
     clearTimeout(timeout);

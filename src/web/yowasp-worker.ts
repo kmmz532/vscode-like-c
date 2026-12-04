@@ -1,9 +1,9 @@
 import { loadResources } from "./yowasp-assets";
-import { commands, Exit } from "@yowasp/clang";
-import { defaultCompilerOptions, type SourceFile } from "./compiler";
+import { commands, Exit, type Tree } from "@yowasp/clang";
+import { defaultCompilerOptions, type ProjectBuild, type SourceFile } from "./compiler";
 
 interface CompileRequest {
-  source: SourceFile;
+  source: SourceFile | ProjectBuild;
   resources?: [string, ArrayBuffer][];
 }
 
@@ -12,27 +12,44 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
   let diagnostics = "";
   const decoder = new TextDecoder();
   try {
-    const cpp = data.source.language === "cpp";
-    const input = cpp ? "main.cpp" : "main.c";
-    const compile = cpp ? commands["clang++"] : commands.clang;
-    const { standard, optimization, warnings, warningsAsErrors, debugInfo } = data.source.options ?? defaultCompilerOptions(data.source.language);
-    const flags = [`-std=${standard}`, `-O${optimization}`];
-    if (warnings === "all" || warnings === "extra" || warnings === "pedantic") flags.push("-Wall");
-    if (warnings === "extra" || warnings === "pedantic") flags.push("-Wextra");
-    if (warnings === "pedantic") flags.push("-Wpedantic");
-    if (warningsAsErrors) flags.push("-Werror");
-    if (cpp) flags.push("-fno-exceptions");
-    if (debugInfo) flags.push("-g");
-    const output = await compile(
-      [input, ...flags, "-o", "main.wasm"],
-      { [input]: data.source.contents },
-      {
-        stdout: null,
-        stderr: (bytes) => { if (bytes) diagnostics += decoder.decode(bytes, { stream: true }); },
-        fetchProgress: () => {},
-      },
-    );
-    const wasm = output?.["main.wasm"];
+    const project = "sources" in data.source ? data.source : undefined;
+    const sources = project?.sources ?? [{ ...data.source as SourceFile, path: (data.source as SourceFile).language === "cpp" ? "main.cpp" : "main.c" }];
+    let files: Tree = {};
+    if (project) {
+      for (const [path, contents] of Object.entries(project.files)) addFile(files, path, contents);
+      for (const source of sources) addFile(files, source.path, source.contents);
+    }
+    const objects: string[] = [];
+    const outputOptions = {
+      stdout: null,
+      stderr: (bytes: Uint8Array | null) => { if (bytes) diagnostics += decoder.decode(bytes, { stream: true }); },
+      fetchProgress: () => {},
+    };
+    if (project) {
+      for (const [index, source] of sources.entries()) {
+        const options = source.options ?? defaultCompilerOptions(source.language);
+        const flags = compilerFlags(options, source.language === "cpp");
+        const object = `likec-object-${index}.o`;
+        const compile = source.language === "cpp" ? commands["clang++"] : commands.clang;
+        const output = await compile([source.path, ...flags, ...project.includeDirectories.flatMap((dir) => ["-I", dir]), "-c", "-o", object], files, outputOptions);
+        if (!output) throw new Error("Compiler returned no files.");
+        files = output;
+        objects.push(object);
+      }
+      const linker = sources.some((source) => source.language === "cpp") ? commands["clang++"] : commands.clang;
+      const output = await linker([...objects, "-o", "main.wasm"], files, outputOptions);
+      if (!output) throw new Error("Linker returned no files.");
+      files = output;
+    } else {
+      const source = data.source as SourceFile;
+      const cpp = source.language === "cpp";
+      const input = cpp ? "main.cpp" : "main.c";
+      const compile = cpp ? commands["clang++"] : commands.clang;
+      const output = await compile([input, ...compilerFlags(source.options ?? defaultCompilerOptions(source.language), cpp), "-o", "main.wasm"], { [input]: source.contents }, outputOptions);
+      if (!output) throw new Error("Compiler returned no files.");
+      files = output;
+    }
+    const wasm = files["main.wasm"];
     if (!(wasm instanceof Uint8Array)) throw new Error("Clang did not produce a WASM executable.");
     const executable = Uint8Array.from(wasm);
     self.postMessage({ wasm: executable, diagnostics: diagnostics + decoder.decode() }, [executable.buffer]);
@@ -45,3 +62,33 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
     }
   }
 };
+
+function compilerFlags(options: NonNullable<SourceFile["options"]>, cpp: boolean): string[] {
+  const { standard, optimization, warnings, warningsAsErrors, debugInfo } = options;
+  const flags = [`-std=${standard}`, `-O${optimization}`];
+  if (warnings === "all" || warnings === "extra" || warnings === "pedantic") flags.push("-Wall");
+  if (warnings === "extra" || warnings === "pedantic") flags.push("-Wextra");
+  if (warnings === "pedantic") flags.push("-Wpedantic");
+  if (warningsAsErrors) flags.push("-Werror");
+  if (cpp) flags.push("-fno-exceptions");
+  if (debugInfo) flags.push("-g");
+  return flags;
+}
+
+function addFile(tree: Tree, path: string, contents: Uint8Array): void {
+  const parts = path.split("/");
+  const name = parts.pop();
+  if (!name || parts.some((part) => !part || part === "." || part === "..")) {
+    throw new Error(`Invalid project path: ${path}`);
+  }
+  let directory = tree;
+  for (const part of parts) {
+    const existing = directory[part];
+    if (existing === undefined) directory[part] = {};
+    const next = directory[part];
+    if (typeof next !== "object" || next instanceof Uint8Array) throw new Error(`Conflicting project path: ${path}`);
+    directory = next;
+  }
+  if (directory[name] !== undefined) throw new Error(`Duplicate project path: ${path}`);
+  directory[name] = contents;
+}

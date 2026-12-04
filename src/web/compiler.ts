@@ -24,11 +24,22 @@ export interface SourceFile {
   options?: CompilerOptions;
 }
 
+export interface ProjectSource extends SourceFile {
+  path: string;
+}
+
+export interface ProjectBuild {
+  sources: ProjectSource[];
+  files: Record<string, Uint8Array>;
+  includeDirectories: string[];
+}
+
 export type Compilation =
   | { wasm: Uint8Array<ArrayBuffer>; diagnostics: string }
   | { exitCode: number; diagnostics: string };
 
 export interface Compiler {
   compile(source: SourceFile, signal?: AbortSignal): Promise<Compilation>;
+  build(project: ProjectBuild, signal?: AbortSignal): Promise<Compilation>;
   dispose(): void;
 }
