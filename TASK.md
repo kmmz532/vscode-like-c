@@ -52,3 +52,10 @@
 - [x] 1ファイルの実行で、同じフォルダー以下のヘッダーを読み込む。実行時間の上限を `likec.timeLimit` で設定できるようにする。
 
 - [x] vscode-washの `WashApi` の型をサブモジュールから参照する。CIは型チェックの前にサブモジュールの依存を取得している。
+
+## WashApiへの移行（[設計](https://github.com/kmmz532/vscode-wash/blob/main/docs/api.md)）
+
+- [ ] ソースの読み込みと成果物の保存を `ctx.fs` に置き換え、`workspaceUri` と `wash.workspaceMount` の直接参照を削除する。診断のURIは `ctx.toUri` で得る。
+- [ ] 実行用ターミナルの入力処理を、washの行編集に置き換える。`terminal-keys.ts` を削除する。
+- [ ] `gcc`・`g++` に加えて `cc` の別名を登録する。
+- [ ] `likec` の `description` と、サブコマンド・ソースファイルの `complete` を追加する。
