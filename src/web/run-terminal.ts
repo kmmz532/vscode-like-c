@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
+import { TerminalLineInput } from "wash/terminal";
 import type { TerminalIO } from "./terminal-io";
-import { charWidth, splitKeys } from "./terminal-keys";
 import type { Result } from "./worker";
 
 type Run = (signal: AbortSignal, io: TerminalIO) => Promise<Result>;
@@ -16,19 +16,8 @@ class RunSession {
   closed = false;
   private readonly ready: Promise<void>;
   private used = false;
-  private line = "";
-  private eof = false;
-  private queued: string[] = [];
-  private pending?: (line: string | null) => void;
-  private readonly io: TerminalIO = {
-    write: (text) => this.write(text),
-    readLine: async () => {
-      const next = this.queued.shift();
-      if (next !== undefined) return next;
-      if (this.eof || this.controller?.signal.aborted !== false) return null;
-      return new Promise((resolve) => { this.pending = resolve; });
-    },
-  };
+  /** 実行中のプログラムへの行入力。実行ごとに作り直す。 */
+  private input?: TerminalLineInput;
 
   constructor(name: string, onClose: (session: RunSession) => void) {
     let opened!: () => void;
@@ -41,12 +30,12 @@ class RunSession {
         close: () => {
           this.closed = true;
           this.controller?.abort();
-          this.submit(null);
+          this.input?.end();
           this.output.dispose();
           opened();
           onClose(this);
         },
-        handleInput: (data: string) => this.input(data),
+        handleInput: (data: string) => this.accept(data),
       },
     });
   }
@@ -63,15 +52,13 @@ class RunSession {
       await previous;
       await this.ready;
       if (this.closed) return;
-      this.line = "";
-      this.eof = false;
-      this.queued = [];
-      this.pending = undefined;
+      const input = new TerminalLineInput((text) => this.write(text));
+      this.input = input;
       try {
         if (this.used) this.write(clear ? "\x1b[2J\x1b[3J\x1b[H" : "\n");
         this.used = true;
         this.write(`Running ${name}\n`);
-        const result = await run(controller.signal, this.io);
+        const result = await run(controller.signal, input);
         if (this.closed) return;
         if (controller.signal.aborted) {
           this.write("\nInterrupted.\n");
@@ -82,7 +69,7 @@ class RunSession {
         this.write(`\nExit code: ${result.exitCode}\n`);
       } finally {
         if (this.controller === controller) this.controller = undefined;
-        this.submit(null);
+        input.end();
       }
     })();
     return this.finished;
@@ -92,54 +79,14 @@ class RunSession {
     if (text && !this.closed) this.output.fire(text.replace(/\r?\n/g, "\r\n"));
   }
 
-  private erase(width: number): void {
-    if (width > 0) this.write("\b".repeat(width) + " ".repeat(width) + "\b".repeat(width));
-  }
-
-  private submit(value: string | null): void {
-    if (value === null) this.eof = true;
-    const resolve = this.pending;
-    this.pending = undefined;
-    if (resolve) resolve(value);
-    else if (value !== null) this.queued.push(value);
-  }
-
-  private input(data: string): void {
+  private accept(data: string): void {
     if (!this.controller || this.closed) return;
     if (data.includes("\x03")) {
       this.controller.abort();
-      this.submit(null);
+      this.input?.end();
       return;
     }
-    for (const key of splitKeys(data)) {
-      if (this.eof) return;
-      if (key.startsWith("\x1b")) continue;
-      if (key === "\r" || key === "\n") {
-        const submitted = this.line + "\n";
-        this.line = "";
-        this.write("\n");
-        this.submit(submitted);
-      } else if (key === "\x04") {
-        if (!this.line) {
-          this.submit(null);
-          return;
-        }
-        const submitted = this.line;
-        this.line = "";
-        this.submit(submitted);
-      } else if (key === "\x7f" || key === "\b") {
-        const chars = Array.from(this.line);
-        const removed = chars.pop();
-        this.line = chars.join("");
-        if (removed) this.erase(charWidth(removed));
-      } else if (key === "\x15") {
-        this.erase(Array.from(this.line).reduce((width, char) => width + charWidth(char), 0));
-        this.line = "";
-      } else if (key >= " ") {
-        this.line += key;
-        this.write(key);
-      }
-    }
+    this.input?.accept(data);
   }
 }
 

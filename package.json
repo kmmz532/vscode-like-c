@@ -43,7 +43,8 @@
     "@types/vscode": "^1.90.0",
     "@vscode/test-web": "^0.0.81",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "wash": "github:kmmz532/wash#641c967"
   },
   "extensionDependencies": [
     "kmmz1127.vscode-wash"

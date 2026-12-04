@@ -23,13 +23,13 @@ Like-Cは [vscode-wash](https://github.com/kmmz532/vscode-wash)（`kmmz1127.vsco
 | `likec --interactive main.c` | 対話入力用のLike-Cターミナルを別に開く。 |
 | `likec build src/main.c src/helper.cpp -I include -o app.wasm` | 複数のソースをコンパイル・リンクし、WASI成果物として保存する。保存先には新しいファイル名を指定する。 |
 | `likec run main.wasm` | 保存済みWASMを再コンパイルせずに実行する。 |
-| `likec cc main.c helper.c -o app.wasm` | `gcc` と同様に、コンパイルとリンクを一度に行う。`-o` を省略すると `a.out.wasm` を作る。ソースとオブジェクトを混在できる。 |
+| `likec cc main.c helper.c -o app.wasm` | `gcc` と同様に、コンパイルとリンクを一度に行う。既存の出力ファイルは上書きする。`-o` を省略すると `a.out.wasm` を作る。ソースとオブジェクトを混在できる。 |
 | `likec cc -c main.c -Iinclude -o main.o` | ソース1ファイルをWASMオブジェクトへコンパイルする。 |
 | `likec cc main.o helper.o -o app.wasm` | オブジェクトをリンクする。C++標準ライブラリを使う場合は `--driver=c++` を指定する。 |
 
 [サンプルのMakefile](sample/Makefile) には、Cソース2ファイルをビルドするコマンドがあります。レシピ内のコマンドはWashから実行できます。同じ出力名で再ビルドする場合は、先にクリーンアップのレシピを実行します。
 
-別名登録APIに対応したWashでは、`gcc` と `g++` が未使用の場合に、それぞれ `likec cc` と `likec cc --driver=c++` の別名として登録されます。`unalias gcc` で現在の端末から解除できます。`likec.gccAlias` を `false` にすると新規端末で無効になります。`likec cc` は `-std=`、`-O0`〜`-O3`、`-Os`、`-Oz`、`-Wall`、`-Wextra`、`-Wpedantic`、`-Werror`、`-g`、`-lm` を受け付けます。これらは、そのコマンドに限り下記の設定より優先されます。
+別名登録APIに対応したWashでは、`gcc`・`cc` と `g++` が未使用の場合に、それぞれ `likec cc` と `likec cc --driver=c++` の別名として登録されます。`unalias gcc` で現在の端末から解除できます。`likec.gccAlias` を `false` にすると新規端末で無効になります。`likec cc` は `-std=`、`-O0`〜`-O3`、`-Os`、`-Oz`、`-Wall`、`-Wextra`、`-Wpedantic`、`-Werror`、`-g`、`-lm` を受け付けます。これらは、そのコマンドに限り下記の設定より優先されます。
 
 `likec main.c` を単独で実行すると同じWashターミナルで入力できます。パイプやリダイレクトが指定された場合は、その入力元を使います。
 

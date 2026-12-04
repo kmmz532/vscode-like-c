@@ -1,25 +1,25 @@
-import * as vscode from "vscode";
+import type { WashFileSystem } from "../../vscode-wash/src/api";
 
-export async function saveArtifact(uri: vscode.Uri, contents: Uint8Array, signal?: AbortSignal): Promise<void> {
-  const fs = vscode.workspace.fs;
-  const parent = vscode.Uri.joinPath(uri, "..");
-  const temporary = vscode.Uri.joinPath(parent, `.likec-${crypto.randomUUID()}.tmp`);
+/**
+ * ビルドの成果物を保存する。同じフォルダーに一時ファイルを書いてから名前を変えるため、
+ * 途中で失敗しても既存の出力ファイルは壊れない。gccと同様に、既存の出力は上書きする。
+ * Washのファイルシステムを使うため、読み取り専用のマウントへの書き込みは拒否される。
+ */
+export async function saveArtifact(fs: WashFileSystem, path: string, contents: Uint8Array, signal?: AbortSignal): Promise<void> {
+  const slash = path.lastIndexOf("/");
+  const temporary = `${path.slice(0, slash + 1)}.likec-${crypto.randomUUID()}.tmp`;
   signal?.throwIfAborted();
   try {
     await fs.writeFile(temporary, contents);
     signal?.throwIfAborted();
-    // VS Code does not expose a provider capability for safe replacement.
-    await fs.rename(temporary, uri, { overwrite: false });
+    await fs.rename(temporary, path);
   } catch (error) {
     let message = error instanceof Error ? error.message : String(error);
-    if (error instanceof vscode.FileSystemError && error.code === "FileExists") {
-      message = `Output already exists: ${uri.path}. Choose a new output name.`;
-    }
     try {
-      await fs.delete(temporary);
+      await fs.delete(temporary, { recursive: false });
     } catch (cleanupError) {
-      if (!(cleanupError instanceof vscode.FileSystemError && cleanupError.code === "FileNotFound")) {
-        message += `\nCould not remove temporary output: ${temporary.path}`;
+      if ((cleanupError as { code?: string }).code !== "ENOENT") {
+        message += `\nCould not remove temporary output: ${temporary}`;
       }
     }
     throw new Error(message);

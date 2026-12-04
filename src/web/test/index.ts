@@ -120,7 +120,10 @@ export async function run(): Promise<void> {
           { command: `likec build ${name} -o ${outputName}`, expected: `Wrote ${outputName}\r\n` },
           { command: `likec build ${invalidName} -o ${outputName}; echo BUILD:$?`, expected: "error:" },
           { command: `likec build ${invalidName} -o ${missingOutput}`, expected: "error:" },
-          { command: `likec build ${name} -o ${outputName}`, expected: "Choose a new output name." },
+          // gccと同様に、成功したビルドは既存の出力を上書きする。
+          { command: `likec build ${name} -o ${outputName}`, expected: `Wrote ${outputName}\r\n` },
+          { command: "likec bu\t--help", expected: "Usage: likec build" },
+          { command: "cc --version", expected: "YoWASP Clang/LLD, wasm32-wasi" },
           { command: "echo build-check", expected: "\r\nbuild-check\r\n" },
           { command: `echo 54 | likec run ${outputName} Saved`, expected: "Saved: 54\r\n" },
           { command: `likec run ${outputName}`, expected: "Editor: 52\r\n", input: [["First: ", "20\r"], ["Second: ", "32\r"], ["Editor: 52\r\n", "\x04"]] },
