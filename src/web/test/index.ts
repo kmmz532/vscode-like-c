@@ -98,6 +98,10 @@ export async function run(): Promise<void> {
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "src", "helper.cpp"), encode('extern "C" int answer(void) { return 42; }'));
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "include", "answer.h"), encode('#include "nested/value.h"\n#define ANSWER VALUE\n'));
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "include", "nested", "value.h"), encode("#define VALUE 42\n"));
+    // vscode-washのmakeから、cc・g++の別名でC/C++の分割コンパイルとリンクを行う。
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "Makefile"), encode(
+      "CFLAGS = -Iinclude\nOBJS = src/main.o src/helper.o\n\nmade.wasm: $(OBJS)\n\t$(CXX) $^ -o $@\n",
+    ));
     // 1ファイルの実行でも、同じフォルダー以下のヘッダーを読み込む。
     await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(projectDir, "single", "lib"));
     await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "single", "main.c"), encode('#include <stdio.h>\n#include "greet.h"\n#include "lib/value.hpp"\nint main(void) { printf("%s: %d\\n", GREETING, VALUE); return 0; }'));
@@ -147,6 +151,8 @@ export async function run(): Promise<void> {
           { command: `cd ${projectName}/single && gcc main.c && likec run a.out.wasm; cd /workspace`, expected: "Header: 7\r\n" },
           { command: `gcc ${projectName}/src/main.c ${projectName}/helper.o -I ${projectName}/include -o ${projectName}/mixed.wasm && likec run ${projectName}/mixed.wasm; echo MIXED:$?`, expected: "\r\nMIXED:0\r\n" },
           { command: `g++ -c ${projectName}/src/helper.cpp -o ${projectName}/gxx.o && g++ ${projectName}/src/main.c ${projectName}/gxx.o -I ${projectName}/include -o ${projectName}/gxx.wasm && likec run ${projectName}/gxx.wasm; echo GXX:$?`, expected: "\r\nGXX:0\r\n" },
+          { command: `cd ${projectName} && make && likec run made.wasm; echo MAKE:$?; cd /workspace`, expected: "\r\nMAKE:0\r\n" },
+          { command: `make -C ${projectName}`, expected: "make: 'made.wasm' is up to date.\r\n" },
           { command: "unalias gcc; gcc --version", expected: "gcc: command not found" },
         ];
         let step = -1;
