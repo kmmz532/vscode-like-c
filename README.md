@@ -4,6 +4,12 @@
 
 Compile and run C and C++ in VSCode for Web with a browser-based toolchain. Run the current file from the editor or use the Wash terminal. Local C/C++ toolchain installation is unnecessary.
 
+- https://marketplace.visualstudio.com/items?itemName=kmmz1127.vscode-like-c
+- https://open-vsx.org/extension/kmmz1127/vscode-like-c
+
+<img width="1074" height="861" alt="image" src="https://github.com/user-attachments/assets/33b3df17-4ece-43ed-95d9-aa2c6f6fdaf8" />
+
+
 ## Getting started
 
 Like-C uses the [vscode-wash](https://github.com/kmmz532/vscode-wash) extension (`kmmz1127.vscode-wash`). The project is preparing its first release. Use the [development launch](#development) to try the two extensions locally.
