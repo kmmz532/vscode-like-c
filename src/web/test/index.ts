@@ -143,6 +143,7 @@ export async function run(): Promise<void> {
           { command: `gcc -Wall -O2 -std=c11 ${projectName}/single/main.c -o ${projectName}/single/app.wasm -lm && likec run ${projectName}/single/app.wasm`, expected: "Header: 7\r\n" },
           { command: `cd ${projectName}/single && gcc main.c && likec run a.out.wasm; cd /workspace`, expected: "Header: 7\r\n" },
           { command: `gcc ${projectName}/src/main.c ${projectName}/helper.o -I ${projectName}/include -o ${projectName}/mixed.wasm && likec run ${projectName}/mixed.wasm; echo MIXED:$?`, expected: "\r\nMIXED:0\r\n" },
+          { command: `g++ -c ${projectName}/src/helper.cpp -o ${projectName}/gxx.o && g++ ${projectName}/src/main.c ${projectName}/gxx.o -I ${projectName}/include -o ${projectName}/gxx.wasm && likec run ${projectName}/gxx.wasm; echo GXX:$?`, expected: "\r\nGXX:0\r\n" },
           { command: "unalias gcc; gcc --version", expected: "gcc: command not found" },
         ];
         let step = -1;
