@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { saveArtifact } from "./artifact";
 import type { ProjectBuild, SourceFile, SourceLanguage } from "./compiler";
 import { buildDiagnostics } from "./diagnostics";
-import { collectProject, projectConfiguration } from "./project";
+import { collectObjects, collectProject, projectConfiguration } from "./project";
 import { compilerOptions } from "./settings";
 import { runInteractive, type TerminalIO } from "./terminal-io";
 import { showRunTerminal } from "./run-terminal";
@@ -13,6 +13,8 @@ const runUsage = "Usage: likec <source.c|source.cpp> [program arguments...]\n";
 const interactiveUsage = "Usage: likec --interactive <source.c|source.cpp> [program arguments...]\n";
 const wasmUsage = "Usage: likec run <program.wasm> [program arguments...]\n";
 const buildUsage = "Usage: likec build <source.c|source.cpp>... [-I <directory>] -o <output.wasm>\n";
+const ccUsage = "Usage: likec cc -c <source.c|source.cpp> [-I <directory>] -o <object.o>\n"
+  + "Usage: likec cc [--driver=c++] <object.o>... -o <output.wasm>\n";
 
 interface CommandContext {
   cwd: string;
@@ -149,7 +151,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     name: "likec",
     async run([file, ...args], { cwd, stdin, signal, terminal }) {
       if (!file || file === "--help") {
-        return { stdout: runUsage + interactiveUsage + buildUsage + wasmUsage, stderr: "", exitCode: file ? 0 : 2 };
+        return { stdout: runUsage + interactiveUsage + buildUsage + ccUsage + wasmUsage, stderr: "", exitCode: file ? 0 : 2 };
       }
       try {
         if (file === "--interactive") {
@@ -170,29 +172,45 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           const wasm = await vscode.workspace.fs.readFile(workspaceUri(cwd, input));
           return await runWasm(wasm, [input, ...programArgs], stdin, signal, terminal);
         }
-        if (file === "build") {
+        if (file === "build" || file === "cc") {
+          const cc = file === "cc";
+          const usage = cc ? ccUsage : buildUsage;
           if (args.length === 1 && args[0] === "--help") {
-            return { stdout: buildUsage, stderr: "", exitCode: 0 };
+            return { stdout: usage, stderr: "", exitCode: 0 };
+          }
+          if (cc && args.length === 1 && args[0] === "--version") {
+            return { stdout: "Like-C compiler driver (YoWASP Clang/LLD, wasm32-wasi)\n", stderr: "", exitCode: 0 };
           }
           const inputs: string[] = [];
           const include: string[] = [];
           let output: string | undefined;
+          let emitObject: true | undefined;
+          let linkCpp = false;
           for (let index = 0; index < args.length; index++) {
             const arg = args[index];
             if (arg === "-I" || arg === "-o") {
               const value = args[++index];
-              if (!value) return { stdout: "", stderr: buildUsage, exitCode: 2 };
+              if (!value) return { stdout: "", stderr: usage, exitCode: 2 };
               if (arg === "-I") include.push(value);
               else if (output === undefined) output = value;
-              else return { stdout: "", stderr: buildUsage, exitCode: 2 };
+              else return { stdout: "", stderr: usage, exitCode: 2 };
+            } else if (arg.startsWith("-I") && arg.length > 2) {
+              include.push(arg.slice(2));
+            } else if (cc && arg === "-c") {
+              emitObject = true;
+            } else if (cc && arg === "--driver=c++") {
+              linkCpp = true;
             } else if (arg.startsWith("-")) {
               return { stdout: "", stderr: `likec: unsupported option: ${arg}\n`, exitCode: 2 };
             } else {
               inputs.push(arg);
             }
           }
-          if (!inputs.length || !output?.toLowerCase().endsWith(".wasm")) {
-            return { stdout: "", stderr: buildUsage, exitCode: 2 };
+          const linking = cc && !emitObject;
+          if (!inputs.length || !output?.toLowerCase().endsWith(emitObject ? ".o" : ".wasm") ||
+              (emitObject && (inputs.length !== 1 || linkCpp || /\.o$/i.test(inputs[0]))) ||
+              (linking && (include.length || inputs.some((input) => !/\.o$/i.test(input))))) {
+            return { stdout: "", stderr: usage, exitCode: 2 };
           }
           if (vscode.workspace.getConfiguration("wash").get("workspaceMount") === "readOnly") {
             throw new Error("The Wash workspace mount is read-only.");
@@ -201,8 +219,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           const outputUri = workspaceUri(cwd, output);
           if (inputUris.some((uri) => uri.toString() === outputUri.toString())) throw new Error("Use a different output file.");
           const includeUris = include.map((dir) => workspaceUri(cwd, dir, true));
-          const project = await collectProject(inputUris, includeUris, signal);
-          const compiled = await compileProject(project, vscode.workspace.getWorkspaceFolder(inputUris[0])!, signal);
+          const folder = vscode.workspace.getWorkspaceFolder(inputUris[0]);
+          if (!folder || vscode.workspace.getWorkspaceFolder(outputUri)?.uri.toString() !== folder.uri.toString()) {
+            throw new Error("Build inputs and output must be in the same workspace folder.");
+          }
+          const project = linking
+            ? await collectObjects(folder, inputUris, linkCpp ? "cpp" : "c", signal)
+            : await collectProject(inputUris, includeUris, signal);
+          project.emitObject = emitObject;
+          const compiled = await compileProject(project, folder, signal);
           if ("exitCode" in compiled) {
             return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
           }

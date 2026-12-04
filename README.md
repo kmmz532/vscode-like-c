@@ -23,8 +23,12 @@ The editor runs the current buffer, including unsaved edits to an existing works
 | `likec --interactive main.c` | Open a separate Like-C terminal for interactive input. |
 | `likec build src/main.c src/helper.cpp -I include -o app.wasm` | Compile and link multiple sources into a WASI executable. Choose a new output filename for each saved build. |
 | `likec run main.wasm` | Run a saved WASI executable without compiling again. |
+| `likec cc -c main.c -Iinclude -o main.o` | Compile one source file into a WASM object without running it. |
+| `likec cc main.o helper.o -o app.wasm` | Link WASM objects. Add `--driver=c++` to link against the C++ standard library. |
 
 A direct `likec main.c` command can read from the same Wash terminal. If a pipe or redirection supplies standard input, the program reads from that source.
+
+[The sample Makefile](sample/Makefile) shows the compiler commands for a two-source C build. Run its recipes from the Wash terminal to try them. To repeat the build with the same output names, run the cleanup recipe first.
 
 ## Settings
 

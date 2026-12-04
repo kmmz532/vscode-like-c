@@ -54,7 +54,7 @@ self.onmessage = async ({ data }: MessageEvent<RunRequest>) => {
     if (interactive && (!jspi.Suspending || !jspi.promising)) {
       imports.fd_read = (fd: number, iovs: number, count: number, size: number) => {
         if (fd === 0) {
-          throw new Error("Interactive input requires WebAssembly JSPI. Use likec with piped input in this browser.");
+          throw new Error("Interactive input requires WebAssembly JSPI. Pipe or redirect input to likec in this browser.");
         }
         return wasi.wasiImport.fd_read(fd, iovs, count, size);
       };
@@ -64,7 +64,7 @@ self.onmessage = async ({ data }: MessageEvent<RunRequest>) => {
     if (!(exports.memory instanceof WebAssembly.Memory) || typeof exports._start !== "function") {
       throw new Error("Expected a WASI executable exporting memory and _start.");
     }
-    if (interactive && jspi.promising) {
+    if (interactive && jspi.Suspending && jspi.promising) {
       wasi.inst = { exports };
       await jspi.promising(exports._start)();
       exitCode = 0;

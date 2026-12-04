@@ -19,7 +19,7 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
       for (const [path, contents] of Object.entries(project.files)) addFile(files, path, contents);
       for (const source of sources) addFile(files, source.path, source.contents);
     }
-    const objects: string[] = [];
+    const objects: string[] = [...project?.link?.objects ?? []];
     const outputOptions = {
       stdout: null,
       stderr: (bytes: Uint8Array | null) => { if (bytes) diagnostics += decoder.decode(bytes, { stream: true }); },
@@ -32,17 +32,22 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
         let object = `likec-object-${index}.o`;
         while (Object.prototype.hasOwnProperty.call(files, object)) object = "_" + object;
         const compile = source.language === "cpp" ? commands["clang++"] : commands.clang;
-        const output = await compile([source.path, ...flags, ...project.includeDirectories.flatMap((dir) => ["-I", dir]), "-c", "-o", object], files, outputOptions);
+        const output = await compile(["./" + source.path, ...flags, ...project.includeDirectories.flatMap((dir) => ["-I", "./" + dir]), "-c", "-o", object], files, outputOptions);
         if (!output) throw new Error("Compiler returned no files.");
         files = output;
         objects.push(object);
       }
-      const linker = sources.some((source) => source.language === "cpp") ? commands["clang++"] : commands.clang;
-      let outputName = "likec-linked.wasm";
-      while (Object.prototype.hasOwnProperty.call(files, outputName)) outputName = "_" + outputName;
-      const output = await linker([...objects, "-o", outputName], files, outputOptions);
-      if (!output) throw new Error("Linker returned no files.");
-      files = { "main.wasm": output[outputName] };
+      if (project.emitObject) {
+        files = { "main.wasm": files[objects[0]] };
+      } else {
+        const cpp = project.link?.language === "cpp" || sources.some((source) => source.language === "cpp");
+        const linker = cpp ? commands["clang++"] : commands.clang;
+        let outputName = "likec-linked.wasm";
+        while (Object.prototype.hasOwnProperty.call(files, outputName)) outputName = "_" + outputName;
+        const output = await linker([...objects.map((object) => "./" + object), "-o", outputName], files, outputOptions);
+        if (!output) throw new Error("Linker returned no files.");
+        files = { "main.wasm": output[outputName] };
+      }
     } else {
       const source = data.source as SourceFile;
       const cpp = source.language === "cpp";

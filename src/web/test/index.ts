@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { createYoWaspCompiler } from "../yowasp";
+import { createWorker, request, type Result } from "../worker";
 
 export async function run(): Promise<void> {
   const likeC = vscode.extensions.all.find((extension) => extension.packageJSON.name === "vscode-like-c");
@@ -109,6 +110,10 @@ export async function run(): Promise<void> {
           { command: "echo shell-ready", expected: "\r\nshell-ready\r\n" },
           { command: `likec build ${projectName}/src/main.c ${projectName}/src/helper.cpp -I ${projectName}/include -o ${projectName}/app.wasm`, expected: `Wrote ${projectName}/app.wasm\r\n` },
           { command: `likec run ${projectName}/app.wasm; echo PROJECT:$?`, expected: "\r\nPROJECT:0\r\n" },
+          { command: `likec cc -c ${projectName}/src/main.c -I${projectName}/include -o ${projectName}/main.o`, expected: "Wrote " },
+          { command: `likec cc -c ${projectName}/src/helper.cpp -o ${projectName}/helper.o`, expected: "Wrote " },
+          { command: `likec cc --driver=c++ ${projectName}/main.o ${projectName}/helper.o -o ${projectName}/linked.wasm`, expected: "Wrote " },
+          { command: `likec run ${projectName}/linked.wasm; echo LINK:$?`, expected: "\r\nLINK:0\r\n" },
         ];
         let step = -1;
         let sent = 0;
@@ -153,6 +158,24 @@ export async function run(): Promise<void> {
     const after = await vscode.workspace.fs.readFile(artifact);
     if (!before || after.length !== before.length || after.some((byte, index) => byte !== before[index])) {
       throw new Error("A failed build changed the existing output.");
+    }
+    const runnerScript = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(likeC.extensionUri, "dist/web/runner.js"));
+    const disableJspi = new TextEncoder().encode("WebAssembly.Suspending = WebAssembly.promising = undefined;\n");
+    const script = new Uint8Array(disableJspi.length + runnerScript.length);
+    script.set(disableJspi);
+    script.set(runnerScript, disableJspi.length);
+    const noJspi = createWorker(script);
+    try {
+      const interactive = await request<Result | { type: string }>(noJspi.worker, { wasm: after, argv: [name, "Fallback"], stdin: "", interactive: true });
+      if (!("exitCode" in interactive) || interactive.exitCode === 0 || !interactive.stderr.includes("Pipe or redirect input")) {
+        throw new Error(`Missing JSPI fallback guidance: ${JSON.stringify(interactive)}`);
+      }
+      const redirected = await request<Result>(noJspi.worker, { wasm: after, argv: [name, "Fallback"], stdin: "57\n" });
+      if (redirected.exitCode !== 0 || redirected.stdout !== "Fallback: 57\n") {
+        throw new Error(`WASI input with JSPI disabled failed: ${JSON.stringify(redirected)}`);
+      }
+    } finally {
+      noJspi.dispose();
     }
     const entries = await vscode.workspace.fs.readDirectory(folder.uri);
     if (entries.some(([entry]) => entry === missingOutput || /^\.likec-.*\.tmp$/.test(entry))) {

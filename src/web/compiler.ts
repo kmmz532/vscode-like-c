@@ -32,6 +32,8 @@ export interface ProjectBuild {
   sources: ProjectSource[];
   files: Record<string, Uint8Array>;
   includeDirectories: string[];
+  emitObject?: true;
+  link?: { objects: string[]; language: SourceLanguage };
 }
 
 export type Compilation =

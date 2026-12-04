@@ -6,6 +6,40 @@ function language(path: string): SourceLanguage {
   return /\.(cc|cpp|cxx|c\+\+|cp)$/i.test(path) || path.endsWith(".C") ? "cpp" : "c";
 }
 
+function workspacePath(folder: vscode.WorkspaceFolder, uri: vscode.Uri): string {
+  const base = folder.uri.path.endsWith("/") ? folder.uri.path : folder.uri.path + "/";
+  if (uri.scheme !== folder.uri.scheme || uri.authority !== folder.uri.authority ||
+      (uri.path !== folder.uri.path && !uri.path.startsWith(base))) {
+    throw new Error("All inputs must be in the same workspace folder.");
+  }
+  return uri.path === folder.uri.path ? "" : uri.path.slice(base.length);
+}
+
+export async function collectObjects(
+  folder: vscode.WorkspaceFolder,
+  inputs: vscode.Uri[],
+  language: SourceLanguage,
+  signal?: AbortSignal,
+): Promise<ProjectBuild> {
+  const files: Record<string, Uint8Array> = Object.create(null);
+  const objects: string[] = [];
+  let total = 0;
+  for (const uri of inputs) {
+    signal?.throwIfAborted();
+    const path = workspacePath(folder, uri);
+    if (!path || path in files) throw new Error(`Duplicate or invalid object: ${uri.path}`);
+    if ((await vscode.workspace.fs.stat(uri)).type !== vscode.FileType.File) {
+      throw new Error(`Object must be a regular file: ${uri.path}`);
+    }
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    total += bytes.byteLength;
+    if (total > 32 * 1024 * 1024) throw new Error("Project inputs exceed 32 MiB.");
+    files[path] = bytes;
+    objects.push(path);
+  }
+  return { sources: [], files, includeDirectories: [], link: { objects, language } };
+}
+
 export function projectConfiguration(folder: vscode.WorkspaceFolder) {
   const project = vscode.workspace.getConfiguration("likec", folder.uri).get<Record<string, unknown> | null>("project");
   if (project == null) return undefined;
@@ -42,14 +76,7 @@ export async function collectProject(
 ): Promise<ProjectBuild> {
   const folder = vscode.workspace.getWorkspaceFolder(inputs[0]);
   if (!folder) throw new Error("Source must be in a workspace folder.");
-  const base = folder.uri.path.endsWith("/") ? folder.uri.path : folder.uri.path + "/";
-  function relative(uri: vscode.Uri): string {
-    if (uri.scheme !== folder!.uri.scheme || uri.authority !== folder!.uri.authority ||
-        (uri.path !== folder!.uri.path && !uri.path.startsWith(base))) {
-      throw new Error("All inputs must be in the same workspace folder.");
-    }
-    return uri.path === folder!.uri.path ? "" : uri.path.slice(base.length);
-  }
+  const relative = (uri: vscode.Uri) => workspacePath(folder, uri);
   const edits = new Map(useUnsavedEdits
     ? vscode.workspace.textDocuments.filter((doc) => doc.isDirty && !doc.isUntitled)
       .map((doc) => [doc.uri.toString(), doc.getText()] as const)
