@@ -137,6 +137,9 @@ export async function run(): Promise<void> {
           { command: `likec cc --driver=c++ ${projectName}/main.o ${projectName}/helper.o -o ${projectName}/linked.wasm`, expected: "Wrote " },
           { command: `likec run ${projectName}/linked.wasm; echo LINK:$?`, expected: "\r\nLINK:0\r\n" },
           { command: "gcc --version", expected: "YoWASP Clang/LLD, wasm32-wasi" },
+          { command: `gcc -Wall -O2 -std=c11 ${projectName}/single/main.c -o ${projectName}/single/app.wasm -lm && likec run ${projectName}/single/app.wasm`, expected: "Header: 7\r\n" },
+          { command: `cd ${projectName}/single && gcc main.c && likec run a.out.wasm; cd /workspace`, expected: "Header: 7\r\n" },
+          { command: `gcc ${projectName}/src/main.c ${projectName}/helper.o -I ${projectName}/include -o ${projectName}/mixed.wasm && likec run ${projectName}/mixed.wasm; echo MIXED:$?`, expected: "\r\nMIXED:0\r\n" },
           { command: "unalias gcc; gcc --version", expected: "gcc: command not found" },
         ];
         let step = -1;
@@ -221,6 +224,7 @@ export async function run(): Promise<void> {
     await checkEditorStop(file, "First: ");
     await checkEditorRun(file, "Editor: 52");
     await checkEditorRun(cppFile, "C++: 53");
+    await checkTerminalReuse(vscode.Uri.joinPath(projectDir, "single", "main.c"));
     const main = vscode.Uri.joinPath(projectDir, "src", "main.c");
     const header = vscode.Uri.joinPath(projectDir, "include", "nested", "value.h");
     const projectSetting = config.inspect("project")?.workspaceValue;
@@ -419,6 +423,45 @@ async function checkEditorRun(
     terminalListener?.dispose();
     outputListener?.dispose();
     terminal?.dispose();
+  }
+}
+
+/** 実行が終わった後の▶は同じターミナルを使い回し、前回の出力を消してから実行する。 */
+async function checkTerminalReuse(file: vscode.Uri): Promise<void> {
+  await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
+  const terminals: vscode.Terminal[] = [];
+  let output = "";
+  let finished: (() => void) | undefined;
+  const listeners: vscode.Disposable[] = [];
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const waitForExit = () => new Promise<void>((resolve, reject) => {
+    finished = resolve;
+    timeout = setTimeout(() => reject(new Error(`Reused run timed out: ${output}`)), 75_000);
+  });
+  try {
+    listeners.push(vscode.window.onDidOpenTerminal((candidate) => {
+      if (!candidate.name.startsWith("Like-C")) return;
+      terminals.push(candidate);
+      const pty = (candidate.creationOptions as vscode.ExtensionTerminalOptions).pty;
+      listeners.push(pty.onDidWrite((data) => {
+        output += data;
+        if (data.includes("Exit code: 0")) finished?.();
+      }));
+    }));
+    for (let run = 0; run < 2; run++) {
+      const exited = waitForExit();
+      await vscode.commands.executeCommand("likec.runActiveFile");
+      await exited;
+      clearTimeout(timeout);
+    }
+    if (terminals.length !== 1) throw new Error(`Expected one reused Like-C terminal, got ${terminals.length}.`);
+    if (!output.includes("\x1b[2J") || output.split("Header: 7").length !== 3) {
+      throw new Error(`Reused terminal did not clear and rerun: ${JSON.stringify(output)}`);
+    }
+  } finally {
+    clearTimeout(timeout);
+    for (const listener of listeners) listener.dispose();
+    for (const terminal of terminals) terminal.dispose();
   }
 }
 

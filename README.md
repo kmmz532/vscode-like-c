@@ -23,6 +23,7 @@ The editor runs the current buffer, including unsaved edits to an existing works
 | `likec --interactive main.c` | Open a separate Like-C terminal for interactive input. |
 | `likec build src/main.c src/helper.cpp -I include -o app.wasm` | Compile and link multiple sources into a WASI executable. Choose a new output filename for each saved build. |
 | `likec run main.wasm` | Run a saved WASI executable without compiling again. |
+| `likec cc main.c helper.c -o app.wasm` | Compile and link in one step, like `gcc`. Without `-o`, the output is `a.out.wasm`. Sources and objects can be mixed. |
 | `likec cc -c main.c -Iinclude -o main.o` | Compile one source file into a WASM object without running it. |
 | `likec cc main.o helper.o -o app.wasm` | Link WASM objects. Add `--driver=c++` to link against the C++ standard library. |
 
@@ -30,7 +31,7 @@ A direct `likec main.c` command can read from the same Wash terminal. If a pipe 
 
 [The sample Makefile](sample/Makefile) shows the compiler commands for a two-source C build. Run its recipes from the Wash terminal to try them. To repeat the build with the same output names, run the cleanup recipe first.
 
-Wash offers `gcc` as an alias for `likec cc` when the alias registration API is available and the name is free. Run `unalias gcc` to remove it from the current terminal, or set `likec.gccAlias` to `false` for new terminals.
+Wash offers `gcc` as an alias for `likec cc` when the alias registration API is available and the name is free. Run `unalias gcc` to remove it from the current terminal, or set `likec.gccAlias` to `false` for new terminals. `likec cc` accepts `-std=`, `-O0` to `-O3`, `-Os`, `-Oz`, `-Wall`, `-Wextra`, `-Wpedantic`, `-Werror`, `-g`, and `-lm`. These override the settings below for that command.
 
 ## Settings
 
@@ -44,6 +45,9 @@ Search for **Like-C** in VS Code Settings or use `.vscode/settings.json`. In a m
 | `likec.warnings` | `default` | Warning level. Options are `default`, `all`, `extra`, and `pedantic`. |
 | `likec.warningsAsErrors` | `false` | Treat compiler warnings as errors. |
 | `likec.debugInfo` | `false` | Include debug information in the WASM output. |
+| `likec.runTerminal` | `shared` | `shared` reuses one Like-C terminal and opens another only while every Like-C terminal is running a program. `perFile` uses a terminal for each file or project. |
+| `likec.clearPreviousOutput` | `true` | Clear the previous output when the run button reuses a terminal. |
+| `likec.preserveFocus` | `false` | Keep focus in the editor after ▶. The default moves focus to the terminal so you can type input right away. |
 | `likec.timeLimit` | `0` | Stop a program after this many seconds. Time spent waiting for input is not counted. `0` means no limit. |
 
 Configure **Run C/C++ File** for a workspace folder by adding this to its `.vscode/settings.json`:

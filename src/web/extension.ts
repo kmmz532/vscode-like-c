@@ -6,31 +6,20 @@ import { buildDiagnostics } from "./diagnostics";
 import { collectObjects, collectProject, projectConfiguration } from "./project";
 import { timeLimit } from "./settings";
 import { runInteractive, type TerminalIO } from "./terminal-io";
-import { showRunTerminal } from "./run-terminal";
+import { disposeRunTerminals, showRunTerminal } from "./run-terminal";
 import { createYoWaspCompiler } from "./yowasp";
 import { createWorker, request, type Result } from "./worker";
+// 型だけを参照するため、ビルド結果にはvscode-washのコードを含まない。
+import type { WashApi } from "../../vscode-wash/src/extension";
 
 const runUsage = "Usage: likec <source.c|source.cpp> [program arguments...]\n";
 const interactiveUsage = "Usage: likec --interactive <source.c|source.cpp> [program arguments...]\n";
 const wasmUsage = "Usage: likec run <program.wasm> [program arguments...]\n";
 const buildUsage = "Usage: likec build <source.c|source.cpp>... [-I <directory>] -o <output.wasm>\n";
-const ccUsage = "Usage: likec cc -c <source.c|source.cpp> [-I <directory>] -o <object.o>\n"
-  + "Usage: likec cc [--driver=c++] <object.o>... -o <output.wasm>\n";
+const ccUsage = "Usage: likec cc [options] <source.c|source.cpp|object.o>... [-o <output.wasm>]\n"
+  + "Usage: likec cc -c [options] <source.c|source.cpp> [-o <object.o>]\n"
+  + "Options: -I <directory>, -std=<standard>, -O0|-O1|-O2|-O3|-Os|-Oz, -Wall, -Wextra, -Wpedantic, -Werror, -g, -lm, --driver=c++\n";
 
-interface CommandContext {
-  cwd: string;
-  stdin: string;
-  terminal?: TerminalIO;
-  signal?: AbortSignal;
-}
-
-interface WashApi {
-  registerAlias?(name: string, expansion: () => string | undefined): vscode.Disposable;
-  registerCommand(command: {
-    name: string;
-    run(args: string[], context: CommandContext): Promise<Result>;
-  }): vscode.Disposable;
-}
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const wash = vscode.extensions.getExtension<WashApi>("kmmz1127.vscode-wash");
@@ -96,17 +85,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const document = vscode.window.activeTextEditor?.document;
     return document && vscode.workspace.getWorkspaceFolder(document.uri);
   };
+  // 構成があるフォルダーは構成全体を、構成がなければファイルを1つの実行対象とする。
+  const runKey = (document: vscode.TextDocument, folder: vscode.WorkspaceFolder) =>
+    vscode.workspace.getConfiguration("likec", folder.uri).get("project") == null ? document.uri.toString() : folder.uri.toString();
+  const activeRunKey = () => {
+    const document = vscode.window.activeTextEditor?.document;
+    const folder = activeFolder();
+    return document && folder ? runKey(document, folder) : undefined;
+  };
   const updateRunContext = () => {
-    const key = activeFolder()?.uri.toString();
+    const key = activeRunKey();
     void vscode.commands.executeCommand("setContext", "likec.editorRunActive", key !== undefined && editorRuns.has(key));
   };
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor(updateRunContext),
     vscode.commands.registerCommand("likec.stopRun", () => {
-      const key = activeFolder()?.uri.toString();
+      const key = activeRunKey();
       if (key !== undefined) editorRuns.get(key)?.abort();
     }),
-    { dispose() { for (const controller of editorRuns.values()) controller.abort(); } },
+    { dispose() { disposeRunTerminals(); } },
   );
   updateRunContext();
 
@@ -117,14 +114,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void vscode.window.showWarningMessage("Open a C or C++ file in the workspace to run it with Like-C.");
       return;
     }
-    const key = folder.uri.toString();
-    if (editorRuns.has(key)) return;
+    // 同じ対象の実行中に押したときは、止めて最新の内容で実行し直す。
+    const key = runKey(document, folder);
+    editorRuns.get(key)?.abort();
     const name = document.uri.path.split("/").pop() ?? "main.c";
     const controller = new AbortController();
     editorRuns.set(key, controller);
     updateRunContext();
     const complete = () => {
-      editorRuns.delete(key);
+      if (editorRuns.get(key) === controller) editorRuns.delete(key);
       updateRunContext();
     };
     try {
@@ -142,7 +140,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         } catch (error) {
           return failure(error);
         }
-      }, controller).then(complete);
+      }, controller, key).then(complete);
     } catch (error) {
       complete();
       throw error;
@@ -169,7 +167,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           }
           const uri = workspaceUri(cwd, input);
           await vscode.workspace.fs.stat(uri);
-          showRunTerminal(input, (runSignal, io) => execute(uri, [input, ...programArgs], "", runSignal, io));
+          showRunTerminal(input, (runSignal, io) => execute(uri, [input, ...programArgs], "", runSignal, io), undefined, uri.toString());
           return { stdout: "", stderr: "", exitCode: 0 };
         }
         if (file === "run") {
@@ -191,11 +189,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           }
           const parsed = parseBuildArgs(args, cc);
           if ("error" in parsed) return { stdout: "", stderr: parsed.error || usage, exitCode: 2 };
-          const { inputs, include, output, emitObject, link } = parsed;
+          const { sources, objects, include, output, emitObject, linkCpp, options } = parsed;
           if (vscode.workspace.getConfiguration("wash").get("workspaceMount") === "readOnly") {
             throw new Error("The Wash workspace mount is read-only.");
           }
-          const inputUris = inputs.map((input) => workspaceUri(cwd, input));
+          const sourceUris = sources.map((input) => workspaceUri(cwd, input));
+          const objectUris = objects.map((input) => workspaceUri(cwd, input));
+          const inputUris = [...sourceUris, ...objectUris];
           const outputUri = workspaceUri(cwd, output);
           if (inputUris.some((uri) => uri.toString() === outputUri.toString())) throw new Error("Use a different output file.");
           const includeUris = include.map((dir) => workspaceUri(cwd, dir, true));
@@ -203,9 +203,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           if (!folder || vscode.workspace.getWorkspaceFolder(outputUri)?.uri.toString() !== folder.uri.toString()) {
             throw new Error("Build inputs and output must be in the same workspace folder.");
           }
-          const project = link
-            ? await collectObjects(folder, inputUris, link.language, signal)
-            : await collectProject(inputUris, includeUris, signal);
+          const language = linkCpp ? "cpp" : "c";
+          const linked = objectUris.length ? await collectObjects(folder, objectUris, language, signal) : undefined;
+          const project = sourceUris.length ? await collectProject(sourceUris, includeUris, signal) : linked!;
+          for (const source of project.sources) source.options = { ...source.options!, ...options };
+          if (linked && project !== linked) {
+            for (const [path, bytes] of Object.entries(linked.files)) {
+              if (path in project.files) throw new Error(`Duplicate input: ${path}`);
+              project.files[path] = bytes;
+            }
+          }
+          if (linked) project.link = linked.link;
+          else if (linkCpp) project.link = { objects: [], language };
           project.emitObject = emitObject;
           const compiled = await compileProject(project, folder, signal);
           if ("exitCode" in compiled) {

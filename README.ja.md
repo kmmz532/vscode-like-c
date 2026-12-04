@@ -23,12 +23,13 @@ Like-Cは [vscode-wash](https://github.com/kmmz532/vscode-wash)（`kmmz1127.vsco
 | `likec --interactive main.c` | 対話入力用のLike-Cターミナルを別に開く。 |
 | `likec build src/main.c src/helper.cpp -I include -o app.wasm` | 複数のソースをコンパイル・リンクし、WASI成果物として保存する。保存先には新しいファイル名を指定する。 |
 | `likec run main.wasm` | 保存済みWASMを再コンパイルせずに実行する。 |
+| `likec cc main.c helper.c -o app.wasm` | `gcc` と同様に、コンパイルとリンクを一度に行う。`-o` を省略すると `a.out.wasm` を作る。ソースとオブジェクトを混在できる。 |
 | `likec cc -c main.c -Iinclude -o main.o` | ソース1ファイルをWASMオブジェクトへコンパイルする。 |
 | `likec cc main.o helper.o -o app.wasm` | オブジェクトをリンクする。C++標準ライブラリを使う場合は `--driver=c++` を指定する。 |
 
 [サンプルのMakefile](sample/Makefile) には、Cソース2ファイルをビルドするコマンドがあります。レシピ内のコマンドはWashから実行できます。同じ出力名で再ビルドする場合は、先にクリーンアップのレシピを実行します。
 
-別名登録APIに対応したWashでは、`gcc` が未使用の場合に `likec cc` の別名として登録されます。`unalias gcc` で現在の端末から解除できます。`likec.gccAlias` を `false` にすると新規端末で無効になります。
+別名登録APIに対応したWashでは、`gcc` が未使用の場合に `likec cc` の別名として登録されます。`unalias gcc` で現在の端末から解除できます。`likec.gccAlias` を `false` にすると新規端末で無効になります。`likec cc` は `-std=`、`-O0`〜`-O3`、`-Os`、`-Oz`、`-Wall`、`-Wextra`、`-Wpedantic`、`-Werror`、`-g`、`-lm` を受け付けます。これらは、そのコマンドに限り下記の設定より優先されます。
 
 `likec main.c` を単独で実行すると同じWashターミナルで入力できます。パイプやリダイレクトが指定された場合は、その入力元を使います。
 
@@ -44,6 +45,9 @@ VS Codeの設定で **Like-C** を検索するか、`.vscode/settings.json` を�
 | `likec.warnings` | `default` | 警告レベル。`default`、`all`、`extra`、`pedantic` を選べる。 |
 | `likec.warningsAsErrors` | `false` | 警告をエラーとして扱う。 |
 | `likec.debugInfo` | `false` | 保存したWASMにデバッグ情報を含める。 |
+| `likec.runTerminal` | `shared` | `shared` はLike-Cターミナルを1つ使い回し、すべて実行中のときだけ新しく開く。`perFile` はファイルまたはプロジェクトごとにターミナルを使う。 |
+| `likec.clearPreviousOutput` | `true` | ▶ でターミナルを使い回すとき、前回の出力を消去する。 |
+| `likec.preserveFocus` | `false` | ▶ の後もエディターにフォーカスを残す。既定ではすぐに入力できるよう、ターミナルにフォーカスを移す。 |
 | `likec.timeLimit` | `0` | 指定した秒数でプログラムを停止する。入力待ちの時間は含めない。`0` は上限なし。 |
 
 フォルダー全体を ▶ で実行するには、対象フォルダーの `.vscode/settings.json` に構成を追加します。

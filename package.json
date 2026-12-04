@@ -35,7 +35,7 @@
     "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
     "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
     "typecheck": "tsc --noEmit",
-    "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash .",
+    "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash sample",
     "vscode:prepublish": "npm run build",
     "release": "node scripts/publish.mjs"
   },
@@ -222,6 +222,32 @@
           "minimum": 0,
           "scope": "application",
           "description": "Maximum time in seconds a program may run before Like-C stops it. Time spent waiting for terminal input is not counted. 0 means no limit."
+        },
+        "likec.runTerminal": {
+          "type": "string",
+          "enum": [
+            "shared",
+            "perFile"
+          ],
+          "enumDescriptions": [
+            "Reuse one Like-C terminal. A new terminal opens only when every Like-C terminal is running a program.",
+            "Use a separate terminal for each file or project."
+          ],
+          "default": "shared",
+          "scope": "application",
+          "description": "Controls how the run button reuses Like-C terminals."
+        },
+        "likec.clearPreviousOutput": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Clear the previous output when a Like-C terminal is reused."
+        },
+        "likec.preserveFocus": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Keep focus in the editor when the run button shows the Like-C terminal. Turn this off to type program input immediately."
         }
       }
     }
