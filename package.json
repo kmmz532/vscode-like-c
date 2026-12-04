@@ -31,20 +31,20 @@
     "*"
   ],
   "scripts": {
-    "build": "esbuild src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap && node scripts/build-runner.mjs",
-    "build:test": "esbuild src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
+    "build": "esbuild --alias:wash=./vscode-wash/wash/src src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap && node scripts/build-runner.mjs",
+    "build:test": "esbuild --alias:wash=./vscode-wash/wash/src src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
     "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-workspace",
     "typecheck": "tsc --noEmit",
     "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash sample",
     "vscode:prepublish": "npm run build",
-    "release": "node scripts/publish.mjs"
+    "release": "node scripts/publish.mjs",
+    "prepare": "node scripts/setup.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
     "@vscode/test-web": "^0.0.81",
     "esbuild": "^0.28.2",
-    "typescript": "^7.0.2",
-    "wash": "github:kmmz532/wash#641c967"
+    "typescript": "^7.0.2"
   },
   "extensionDependencies": [
     "kmmz1127.vscode-wash"

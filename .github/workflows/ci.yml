@@ -24,12 +24,12 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             vscode-wash/package-lock.json
+            vscode-wash/wash/package-lock.json
       - name: Use HTTPS for public Git dependencies
         run: |
           git config --global --add url.https://github.com/.insteadOf ssh://git@github.com/
           git config --global --add url.https://github.com/.insteadOf git@github.com:
       - run: npm ci
-      - run: npm ci --prefix vscode-wash
       - run: npm run build --prefix vscode-wash
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm run typecheck
