@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { saveArtifact } from "./artifact";
 import type { SourceFile, SourceLanguage } from "./compiler";
 import { collectProject } from "./project";
 import { compilerOptions } from "./settings";
@@ -164,14 +165,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           const inputUris = inputs.map((input) => workspaceUri(cwd, input));
           const outputUri = workspaceUri(cwd, output);
           if (inputUris.some((uri) => uri.toString() === outputUri.toString())) throw new Error("Use a different output file.");
-          const includeUris = include.map((dir) => workspaceUri(cwd, dir));
+          const includeUris = include.map((dir) => workspaceUri(cwd, dir, true));
           const project = await collectProject(inputUris, includeUris, signal);
           const compiled = await compiler.build(project, signal);
           if ("exitCode" in compiled) {
             return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
           }
-          signal?.throwIfAborted();
-          await vscode.workspace.fs.writeFile(outputUri, compiled.wasm);
+          await saveArtifact(outputUri, compiled.wasm, signal);
           return { stdout: `Wrote ${output}\n`, stderr: compiled.diagnostics, exitCode: 0 };
         }
         const source = await readSource(workspaceUri(cwd, file), languageForPath(file));
@@ -191,7 +191,7 @@ function languageForPath(file: string): SourceLanguage {
   return /\.(cc|cpp|cxx|c\+\+|cp)$/i.test(file) || file.endsWith(".C") ? "cpp" : "c";
 }
 
-function workspaceUri(cwd: string, file: string): vscode.Uri {
+function workspaceUri(cwd: string, file: string, allowFolderRoot = false): vscode.Uri {
   if (vscode.workspace.getConfiguration("wash").get("workspaceMount") === "disabled") {
     throw new Error("The Wash workspace mount is disabled.");
   }
@@ -204,7 +204,7 @@ function workspaceUri(cwd: string, file: string): vscode.Uri {
   const [mount, ...relative] = parts;
   const folder = folders.length === 1 ? folders[0] : folders.find((entry) => entry.name === relative[0]);
   if (folders.length > 1) relative.shift();
-  if (mount !== "workspace" || !folder || relative.length === 0) {
+  if (mount !== "workspace" || !folder || (!allowFolderRoot && relative.length === 0)) {
     throw new Error("Specify a path under /workspace.");
   }
   return vscode.Uri.joinPath(folder.uri, ...relative);

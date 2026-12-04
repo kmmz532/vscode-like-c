@@ -14,6 +14,7 @@ export async function run(): Promise<void> {
   const artifact = vscode.Uri.joinPath(folder.uri, outputName);
   const invalidName = name.replace(/\.c$/, "-invalid.c");
   const invalidFile = vscode.Uri.joinPath(folder.uri, invalidName);
+  const missingOutput = invalidName.replace(/\.c$/, ".wasm");
   const projectName = name.replace(/\.c$/, "-project");
   const projectDir = vscode.Uri.joinPath(folder.uri, projectName);
   const emptyName = name.replace(/\.c$/, "-empty.txt");
@@ -49,6 +50,7 @@ export async function run(): Promise<void> {
   let outputListener: vscode.Disposable | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let output = "";
+  let originalArtifact: Promise<Uint8Array> | undefined;
   const config = vscode.workspace.getConfiguration("likec", file);
   const settings = { cStandard: "c11", cppStandard: "c++20", optimization: "1", warnings: "extra", warningsAsErrors: true, debugInfo: true };
   const previous = Object.keys(settings).map((key) => [key, config.inspect(key)?.globalValue] as const);
@@ -92,6 +94,8 @@ export async function run(): Promise<void> {
           { command: `echo 51 | likec ${name} Hello`, expected: "Hello: 51\r\n" },
           { command: `likec build ${name} -o ${outputName}`, expected: `Wrote ${outputName}\r\n` },
           { command: `likec build ${invalidName} -o ${outputName}; echo BUILD:$?`, expected: "error:" },
+          { command: `likec build ${invalidName} -o ${missingOutput}`, expected: "error:" },
+          { command: `likec build ${name} -o ${outputName}`, expected: "Choose a new output name." },
           { command: "echo build-check", expected: "\r\nbuild-check\r\n" },
           { command: `echo 54 | likec run ${outputName} Saved`, expected: "Saved: 54\r\n" },
           { command: `likec run ${outputName}`, expected: "Editor: 52\r\n", input: [["First: ", "20\r"], ["Second: ", "32\r"], ["Editor: 52\r\n", "\x04"]] },
@@ -129,13 +133,31 @@ export async function run(): Promise<void> {
           }
           received = "";
           sent = 0;
-          pty.handleInput?.(steps[step].command);
-          pty.handleInput?.("\r");
+          const send = () => {
+            pty.handleInput?.(steps[step].command);
+            pty.handleInput?.("\r");
+          };
+          if (step === 3) {
+            const snapshot = Promise.resolve(vscode.workspace.fs.readFile(artifact));
+            originalArtifact = snapshot;
+            void snapshot.then(send, reject);
+          } else {
+            send();
+          }
         });
       });
     });
     await Promise.all([executed, vscode.commands.executeCommand("wash.openTerminal")]);
     if (!output.includes("BUILD:1")) throw new Error("Failed build returned success.");
+    const before = await originalArtifact;
+    const after = await vscode.workspace.fs.readFile(artifact);
+    if (!before || after.length !== before.length || after.some((byte, index) => byte !== before[index])) {
+      throw new Error("A failed build changed the existing output.");
+    }
+    const entries = await vscode.workspace.fs.readDirectory(folder.uri);
+    if (entries.some(([entry]) => entry === missingOutput || /^\.likec-.*\.tmp$/.test(entry))) {
+      throw new Error("A failed build left an output file.");
+    }
     if (output.split("Editor: 52").length !== 3) throw new Error("Build executed the program or saved WASM output was incorrect.");
     for (const outputFile of [artifact, cppArtifact]) {
       const wasm = await WebAssembly.compile(Uint8Array.from(await vscode.workspace.fs.readFile(outputFile)));
