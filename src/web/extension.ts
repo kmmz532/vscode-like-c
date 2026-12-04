@@ -10,7 +10,7 @@ import { disposeRunTerminals, showRunTerminal } from "./run-terminal";
 import { createYoWaspCompiler } from "./yowasp";
 import { createWorker, request, type Result } from "./worker";
 // 型だけを参照するため、ビルド結果にはvscode-washのコードを含まない。
-import type { WashApi, WashCommandContext } from "../../vscode-wash/src/api";
+import type { WashApi, WashCommand, WashCommandContext } from "../../vscode-wash/src/api";
 
 const runUsage = "Usage: likec <source.c|source.cpp> [program arguments...]\n";
 const interactiveUsage = "Usage: likec --interactive <source.c|source.cpp> [program arguments...]\n";
@@ -22,9 +22,6 @@ const ccUsage = "Usage: likec cc [options] <source.c|source.cpp|object.o>... [-o
 
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const wash = vscode.extensions.getExtension<WashApi>("kmmz1127.vscode-wash");
-  if (!wash) throw new Error("Like-C requires the Wash extension (kmmz1127.vscode-wash).");
-
   const asset = (name: string) => vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist/web", name));
   const compiler = createYoWaspCompiler(asset);
   const problems = vscode.languages.createDiagnosticCollection("likec");
@@ -147,19 +144,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   }));
 
-  const api = await wash.activate();
-  // cc は一般的なMakefileの $(CC) の既定値。
-  const compilerAliases = { gcc: "likec cc", cc: "likec cc", "g++": "likec cc --driver=c++" };
-  for (const [name, expansion] of Object.entries(compilerAliases)) {
-    try {
-      context.subscriptions.push(api.registerAlias(name, () =>
-        vscode.workspace.getConfiguration("likec").get("gccAlias", true) ? expansion : undefined,
-      ));
-    } catch {
-      // 別名に + を使えない古いWashでは、g++ を登録しない。
-    }
-  }
-  context.subscriptions.push(api.registerCommand({
+  const command: WashCommand = {
     name: "likec",
     description: "Compile and run C/C++ with Like-C",
     complete: (args, ctx) => completeLikec(args, ctx),
@@ -237,7 +222,45 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         return failure(error);
       }
     },
-  }));
+  };
+
+  let washCommands: vscode.Disposable[] | undefined;
+  const unregisterWash = () => {
+    for (const command of washCommands ?? []) command.dispose();
+    washCommands = undefined;
+  };
+  const syncWash = async () => {
+    const wash = vscode.extensions.getExtension<WashApi>("kmmz1127.vscode-wash");
+    if (!wash) {
+      unregisterWash();
+      return;
+    }
+    if (washCommands) return;
+    const registrations: vscode.Disposable[] = [];
+    washCommands = registrations;
+    try {
+      const api = await wash.activate();
+      if (washCommands !== registrations) return;
+      registrations.push(api.registerCommand(command));
+      // cc は一般的なMakefileの $(CC) の既定値。
+      const compilerAliases = { gcc: "likec cc", cc: "likec cc", "g++": "likec cc --driver=c++" };
+      for (const [name, expansion] of Object.entries(compilerAliases)) {
+        try {
+          registrations.push(api.registerAlias(name, () =>
+            vscode.workspace.getConfiguration("likec").get("gccAlias", true) ? expansion : undefined,
+          ));
+        } catch {
+          // 既存の別名や、+ を使えない古いWashの制限を尊重する。
+        }
+      }
+    } catch (error) {
+      if (washCommands !== registrations) return;
+      unregisterWash();
+      console.warn("Like-C could not register its Wash commands.", error);
+    }
+  };
+  context.subscriptions.push(vscode.extensions.onDidChange(() => { void syncWash(); }), { dispose: unregisterWash });
+  await syncWash();
 }
 
 const SUBCOMMANDS = ["build", "cc", "run", "--interactive", "--help"];

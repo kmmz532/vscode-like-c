@@ -11,7 +11,7 @@ VSCode for WebでC/C++をコンパイル・実行する拡張機能です。エ�
 
 ## 使い方
 
-Like-Cは [vscode-wash](https://github.com/kmmz532/vscode-wash)（`kmmz1127.vscode-wash`）を使用します。初回リリースを準備中です。手元で試す場合は、[開発環境での起動](#開発環境での起動)で両方の拡張機能を起動してください。
+エディターからの実行は Like-C 単体で使えます。Wash ターミナルで `likec` コマンドやコンパイラの別名を使う場合は、[Wash](https://github.com/kmmz532/vscode-wash) もインストールします。
 
 1. ワークスペースを開き、[sample/scanf.c](sample/scanf.c) や [sample/stdin.cpp](sample/stdin.cpp) をエディターで開きます。
 2. エディター右上の ▶ **Like-C: Run C/C++ File** を選びます。Washから使う場合は **Wash: Open Terminal** でターミナルを開き、`likec sample/scanf.c` を実行します。

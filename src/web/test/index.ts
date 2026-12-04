@@ -5,6 +5,39 @@ import { createWorker, request, type Result } from "../worker";
 // 入力が空のWashプロンプト。行の書き直しでは「$ 」の後に入力中の文字が続くため区別できる。
 const emptyPrompt = /\$ (?:\r\x1b\[\d+C)?$/;
 
+export async function runStandalone(): Promise<void> {
+  if (vscode.extensions.getExtension("kmmz1127.vscode-wash")) {
+    throw new Error("The standalone test must run without Wash.");
+  }
+  const likeC = vscode.extensions.getExtension("kmmz1127.vscode-like-c");
+  if (!likeC) throw new Error("Like-C was not loaded.");
+  await likeC.activate();
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  if (!folder) throw new Error("The test needs a mounted workspace.");
+  const prefix = `likec-standalone-${Date.now()}`;
+  const c = vscode.Uri.joinPath(folder.uri, `${prefix}.c`);
+  const cpp = vscode.Uri.joinPath(folder.uri, `${prefix}.cpp`);
+  const loop = vscode.Uri.joinPath(folder.uri, `${prefix}-loop.c`);
+  const encode = (source: string) => new TextEncoder().encode(source);
+  try {
+    await vscode.workspace.fs.writeFile(c, encode('#include <stdio.h>\nint main(void) { puts("Standalone C"); return 0; }'));
+    await checkEditorRun(c, "Standalone C");
+    await vscode.workspace.fs.writeFile(cpp, encode([
+      "#include <cstdio>",
+      'int main() { int number; std::printf("Number: "); std::fflush(stdout);',
+      'if (std::scanf("%d", &number) != 1) return 1; std::printf("C++: %d\\n", number); }',
+    ].join("\n")));
+    await checkEditorRun(cpp, "C++: 53");
+    await vscode.workspace.fs.writeFile(loop, encode(
+      '#include <stdio.h>\nint main(void) { puts("Loop started"); fflush(stdout); for (;;) {} }',
+    ));
+    await checkEditorStop(loop, "Loop started");
+    console.log("LIKE_C_STANDALONE_OK");
+  } finally {
+    await Promise.allSettled([c, cpp, loop].map((file) => vscode.workspace.fs.delete(file)));
+  }
+}
+
 export async function run(): Promise<void> {
   const likeC = vscode.extensions.all.find((extension) => extension.packageJSON.name === "vscode-like-c");
   if (!likeC) throw new Error("Like-C was not loaded.");

@@ -12,7 +12,7 @@ Compile and run C and C++ in VSCode for Web with a browser-based toolchain. Run 
 
 ## Getting started
 
-Like-C uses the [vscode-wash](https://github.com/kmmz532/vscode-wash) extension (`kmmz1127.vscode-wash`). The project is preparing its first release. Use the [development launch](#development) to try the two extensions locally.
+Install Like-C to run programs from the editor. To use the `likec` command and compiler aliases in a Wash terminal, also install [Wash](https://github.com/kmmz532/vscode-wash).
 
 1. Open a workspace and a C or C++ file, such as [sample/scanf.c](sample/scanf.c) or [sample/stdin.cpp](sample/stdin.cpp).
 2. Select ▶ **Like-C: Run C/C++ File** in the editor toolbar, or run **Wash: Open Terminal** and type `likec sample/scanf.c`.

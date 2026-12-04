@@ -20,8 +20,9 @@
   ],
   "scripts": {
     "build": "esbuild --alias:wash=./vscode-wash/wash/src src/web/extension.ts --bundle --outfile=dist/web/extension.js --format=cjs --platform=browser --external:vscode --conditions=browser --sourcemap && node scripts/build-runner.mjs",
-    "build:test": "esbuild --alias:wash=./vscode-wash/wash/src src/web/test/index.ts --bundle --outfile=dist/web/test.js --format=cjs --platform=browser --external:vscode --conditions=browser",
+    "build:test": "esbuild --alias:wash=./vscode-wash/wash/src test=src/web/test/index.ts standalone-test=src/web/test/standalone.ts --bundle --outdir=dist/web --format=cjs --platform=browser --external:vscode --conditions=browser",
     "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-workspace",
+    "test:web:standalone": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-workspace',{recursive:true})\" && vscode-test-web --port=3011 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionTestsPath=dist/web/standalone-test.js .vscode-test-workspace",
     "typecheck": "tsc --noEmit",
     "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash sample",
     "vscode:prepublish": "npm run build",
@@ -34,9 +35,6 @@
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   },
-  "extensionDependencies": [
-    "kmmz1127.vscode-wash"
-  ],
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
     "@yowasp/clang": "22.0.0-git20695-13"
