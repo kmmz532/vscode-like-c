@@ -2,7 +2,7 @@
 
 [English](README.md) | [日本語](README.ja.md)
 
-Compile and run C and C++ in VS Code for the Web with a browser-based toolchain. Run the current file from the editor or use the Wash terminal. Local C/C++ toolchain installation is unnecessary.
+Compile and run C and C++ in VSCode for Web with a browser-based toolchain. Run the current file from the editor or use the Wash terminal. Local C/C++ toolchain installation is unnecessary.
 
 ## Getting started
 
