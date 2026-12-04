@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { SourceFile, SourceLanguage } from "./compiler";
+import { collectProject } from "./project";
 import { compilerOptions } from "./settings";
 import { runInteractive, type TerminalIO } from "./terminal-io";
 import { showRunTerminal } from "./run-terminal";
@@ -9,7 +10,7 @@ import { createWorker, request, type Result } from "./worker";
 const runUsage = "Usage: likec <source.c|source.cpp> [program arguments...]\n";
 const interactiveUsage = "Usage: likec --interactive <source.c|source.cpp> [program arguments...]\n";
 const wasmUsage = "Usage: likec run <program.wasm> [program arguments...]\n";
-const buildUsage = "Usage: likec build <source.c|source.cpp> -o <output.wasm>\n";
+const buildUsage = "Usage: likec build <source.c|source.cpp>... [-I <directory>] -o <output.wasm>\n";
 
 interface CommandContext {
   cwd: string;
@@ -134,20 +135,38 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           return await runWasm(wasm, [input, ...programArgs], stdin, signal, terminal);
         }
         if (file === "build") {
-          const [input, option, output] = args;
-          if (args.length === 1 && input === "--help") {
+          if (args.length === 1 && args[0] === "--help") {
             return { stdout: buildUsage, stderr: "", exitCode: 0 };
           }
-          if (args.length !== 3 || !input || option !== "-o" || !output?.toLowerCase().endsWith(".wasm")) {
+          const inputs: string[] = [];
+          const include: string[] = [];
+          let output: string | undefined;
+          for (let index = 0; index < args.length; index++) {
+            const arg = args[index];
+            if (arg === "-I" || arg === "-o") {
+              const value = args[++index];
+              if (!value) return { stdout: "", stderr: buildUsage, exitCode: 2 };
+              if (arg === "-I") include.push(value);
+              else if (output === undefined) output = value;
+              else return { stdout: "", stderr: buildUsage, exitCode: 2 };
+            } else if (arg.startsWith("-")) {
+              return { stdout: "", stderr: `likec: unsupported option: ${arg}\n`, exitCode: 2 };
+            } else {
+              inputs.push(arg);
+            }
+          }
+          if (!inputs.length || !output?.toLowerCase().endsWith(".wasm")) {
             return { stdout: "", stderr: buildUsage, exitCode: 2 };
           }
           if (vscode.workspace.getConfiguration("wash").get("workspaceMount") === "readOnly") {
             throw new Error("The Wash workspace mount is read-only.");
           }
-          const inputUri = workspaceUri(cwd, input);
+          const inputUris = inputs.map((input) => workspaceUri(cwd, input));
           const outputUri = workspaceUri(cwd, output);
-          if (inputUri.toString() === outputUri.toString()) throw new Error("Use a different output file.");
-          const compiled = await compiler.compile(await readSource(inputUri, languageForPath(input)), signal);
+          if (inputUris.some((uri) => uri.toString() === outputUri.toString())) throw new Error("Use a different output file.");
+          const includeUris = include.map((dir) => workspaceUri(cwd, dir));
+          const project = await collectProject(inputUris, includeUris, signal);
+          const compiled = await compiler.build(project, signal);
           if ("exitCode" in compiled) {
             return { stdout: "", stderr: compiled.diagnostics, exitCode: compiled.exitCode };
           }

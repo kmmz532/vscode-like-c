@@ -14,6 +14,8 @@ export async function run(): Promise<void> {
   const artifact = vscode.Uri.joinPath(folder.uri, outputName);
   const invalidName = name.replace(/\.c$/, "-invalid.c");
   const invalidFile = vscode.Uri.joinPath(folder.uri, invalidName);
+  const projectName = name.replace(/\.c$/, "-project");
+  const projectDir = vscode.Uri.joinPath(folder.uri, projectName);
   const emptyName = name.replace(/\.c$/, "-empty.txt");
   const emptyFile = vscode.Uri.joinPath(folder.uri, emptyName);
   const loopFile = vscode.Uri.joinPath(folder.uri, name.replace(/\.c$/, "-loop.c"));
@@ -67,6 +69,13 @@ export async function run(): Promise<void> {
       "}",
     ].join("\n")));
     await vscode.workspace.fs.writeFile(invalidFile, new TextEncoder().encode("int main(void) { invalid_identifier; }"));
+    await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(projectDir, "src"));
+    await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(projectDir, "include", "nested"));
+    const encode = (value: string) => new TextEncoder().encode(value);
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "src", "main.c"), encode('#include "answer.h"\nint answer(void); int main(void) { return answer() != ANSWER; }'));
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "src", "helper.cpp"), encode('extern "C" int answer(void) { return 42; }'));
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "include", "answer.h"), encode('#include "nested/value.h"\n#define ANSWER VALUE\n'));
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(projectDir, "include", "nested", "value.h"), encode("#define VALUE 42\n"));
     await vscode.workspace.fs.writeFile(emptyFile, new Uint8Array());
     await vscode.workspace.fs.writeFile(loopFile, new TextEncoder().encode(
       '#include <stdio.h>\nint main(void) { puts("Loop started"); fflush(stdout); for (;;) {} }'
@@ -94,6 +103,8 @@ export async function run(): Promise<void> {
           { command: `likec ${name} Hello < ${emptyName}; echo EOF:$?`, expected: "\r\nEOF:1\r\n" },
           { command: `likec ${name}`, expected: "execution aborted", input: [["First: ", "\x03"]] },
           { command: "echo shell-ready", expected: "\r\nshell-ready\r\n" },
+          { command: `likec build ${projectName}/src/main.c ${projectName}/src/helper.cpp -I ${projectName}/include -o ${projectName}/app.wasm`, expected: `Wrote ${projectName}/app.wasm\r\n` },
+          { command: `likec run ${projectName}/app.wasm; echo PROJECT:$?`, expected: "\r\nPROJECT:0\r\n" },
         ];
         let step = -1;
         let sent = 0;
@@ -188,6 +199,7 @@ export async function run(): Promise<void> {
     for (const [key, value] of previous) {
       await config.update(key, value, vscode.ConfigurationTarget.Global);
     }
+    await vscode.workspace.fs.delete(projectDir, { recursive: true });
     for (const fixture of [file, artifact, cppFile, cppArtifact, emptyFile, loopFile, invalidFile]) {
       try {
         await vscode.workspace.fs.delete(fixture);
