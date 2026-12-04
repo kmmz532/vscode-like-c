@@ -36,7 +36,8 @@
     "test:web": "npm run build && npm run build:test && node -e \"require('fs').mkdirSync('.vscode-test-web/workspace',{recursive:true})\" && vscode-test-web --port=3010 --headless --browserType=chromium --extensionDevelopmentPath=. --extensionPath=./vscode-wash --extensionTestsPath=dist/web/test.js .vscode-test-web/workspace",
     "typecheck": "tsc --noEmit",
     "web": "npm run build && vscode-test-web --extensionDevelopmentPath=. --extensionPath=./vscode-wash .",
-    "vscode:prepublish": "npm run build"
+    "vscode:prepublish": "npm run build",
+    "release": "node scripts/publish.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.90.0",
@@ -86,15 +87,36 @@
       "title": "Like-C",
       "properties": {
         "likec.project": {
-          "type": ["object", "null"],
+          "type": [
+            "object",
+            "null"
+          ],
           "default": null,
           "scope": "resource",
           "description": "Build and run a project with the editor Run button. Paths are relative to the workspace folder.",
-          "required": ["sources"],
+          "required": [
+            "sources"
+          ],
           "properties": {
-            "sources": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-            "includeDirectories": { "type": "array", "items": { "type": "string" } },
-            "args": { "type": "array", "items": { "type": "string" } }
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "includeDirectories": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           },
           "additionalProperties": false
         },
