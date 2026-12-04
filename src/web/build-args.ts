@@ -73,7 +73,8 @@ export function parseBuildArgs(args: string[], cc: boolean): BuildArgs | { error
   const objects = inputs.filter(isObject);
   if (!inputs.length) return { error: "" };
   if (emitObject) {
-    if (inputs.length !== 1 || objects.length || linkCpp) return { error: "" };
+    // g++ -c のように --driver=c++ が付いていても、オブジェクトの生成には影響しない。
+    if (inputs.length !== 1 || objects.length) return { error: "" };
     // gccと同様に、出力名を省略したときは作業ディレクトリに <ソース名>.o を作る。
     output ??= sources[0].replace(/^.*\//, "").replace(/\.[^.]*$/, "") + ".o";
     if (!/\.o$/i.test(output)) return { error: "" };

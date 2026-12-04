@@ -148,10 +148,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }));
 
   const api = await wash.activate();
-  if (api.registerAlias) {
-    context.subscriptions.push(api.registerAlias("gcc", () =>
-      vscode.workspace.getConfiguration("likec").get("gccAlias", true) ? "likec cc" : undefined,
-    ));
+  const compilerAliases = { gcc: "likec cc", "g++": "likec cc --driver=c++" };
+  for (const [name, expansion] of Object.entries(compilerAliases)) {
+    try {
+      context.subscriptions.push(api.registerAlias(name, () =>
+        vscode.workspace.getConfiguration("likec").get("gccAlias", true) ? expansion : undefined,
+      ));
+    } catch {
+      // 別名に + を使えない古いWashでは、g++ を登録しない。
+    }
   }
   context.subscriptions.push(api.registerCommand({
     name: "likec",
