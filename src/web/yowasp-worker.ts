@@ -29,7 +29,8 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
       for (const [index, source] of sources.entries()) {
         const options = source.options ?? defaultCompilerOptions(source.language);
         const flags = compilerFlags(options, source.language === "cpp");
-        const object = `likec-object-${index}.o`;
+        let object = `likec-object-${index}.o`;
+        while (Object.prototype.hasOwnProperty.call(files, object)) object = "_" + object;
         const compile = source.language === "cpp" ? commands["clang++"] : commands.clang;
         const output = await compile([source.path, ...flags, ...project.includeDirectories.flatMap((dir) => ["-I", dir]), "-c", "-o", object], files, outputOptions);
         if (!output) throw new Error("Compiler returned no files.");
@@ -37,9 +38,11 @@ self.onmessage = async ({ data }: MessageEvent<CompileRequest>) => {
         objects.push(object);
       }
       const linker = sources.some((source) => source.language === "cpp") ? commands["clang++"] : commands.clang;
-      const output = await linker([...objects, "-o", "main.wasm"], files, outputOptions);
+      let outputName = "likec-linked.wasm";
+      while (Object.prototype.hasOwnProperty.call(files, outputName)) outputName = "_" + outputName;
+      const output = await linker([...objects, "-o", outputName], files, outputOptions);
       if (!output) throw new Error("Linker returned no files.");
-      files = output;
+      files = { "main.wasm": output[outputName] };
     } else {
       const source = data.source as SourceFile;
       const cpp = source.language === "cpp";
